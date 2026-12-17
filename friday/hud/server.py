@@ -25,6 +25,7 @@ from friday.events import bus
 
 STATIC = Path(__file__).parent / "static"
 FONTS = {f.name: f for f in (STATIC / "fonts").glob("*.woff2")}
+VENDOR = {f.name: f for f in (STATIC / "vendor").glob("*.js")}   # Motion (motion.dev, MIT), bundled for offline use
 STARTED = time.time()
 
 
@@ -261,6 +262,13 @@ def create_app(friday, token: str):
         return Response(path.read_bytes(), media_type="font/woff2",
                         headers={"Cache-Control": "public, max-age=604800"})
 
+    async def vendor(request):
+        path = VENDOR.get(request.path_params["name"])
+        if not host_ok(request) or path is None:
+            return Response("Not found", status_code=404)
+        return Response(path.read_bytes(), media_type="text/javascript",
+                        headers={"Cache-Control": "public, max-age=604800"})
+
     async def events(request):
         if not host_ok(request):
             return Response("Forbidden", status_code=403)
@@ -305,6 +313,7 @@ def create_app(friday, token: str):
         Route("/api/notes", notes_route),
         Route("/api/todo/done", todo_done, methods=["POST"]),
         Route("/fonts/{name}", font),
+        Route("/vendor/{name}", vendor),
     ])
 
 

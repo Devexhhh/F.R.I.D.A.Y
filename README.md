@@ -223,4 +223,5 @@ Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models l
 ## Credits
 
 - HUD fonts: [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch), [Saira Semi Condensed](https://fonts.google.com/specimen/Saira+Semi+Condensed) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), all under the SIL Open Font License (see `friday/hud/static/fonts/`).
+- HUD animations use [Motion](https://motion.dev) (MIT licence), bundled in `friday/hud/static/vendor/` so the HUD works offline.
 - The "thinking" animation is the Prism Bloom loader from [dotmatrix](https://dotmatrix.zzzzshawn.cloud) by zzzzshawn, ported to plain JavaScript and used here as part of FRIDAY's HUD.
