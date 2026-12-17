@@ -8,6 +8,7 @@ Relevant long-term memories are looked up and quietly given to the model each tu
 """
 
 import asyncio
+import difflib
 import json
 import logging
 import re
@@ -105,12 +106,41 @@ def _content_to_text(result) -> str:
     return str(result)
 
 
+def _parse_json_object(content: str):
+    """The JSON object at the start of content (text after it is ignored), or None."""
+    text = content.strip()
+    for attempt in (text, text.replace("\\'", "'")):  # small models write \' , which JSON doesn't allow
+        try:
+            data, _ = json.JSONDecoder().raw_decode(attempt)
+        except ValueError:
+            continue
+        return data if isinstance(data, dict) else None
+    return None
+
+
 def _looks_like_tool_json(content: str) -> bool:
-    try:
-        data = json.loads(content.strip())
-    except ValueError:
-        return False
-    return isinstance(data, dict) and ("name" in data or "function" in data)
+    data = _parse_json_object(content)
+    return data is not None and ("name" in data or "function" in data)
+
+
+def _norm_tool(name: str) -> str:
+    return re.sub(r"[^a-z]", "", name.lower()).replace("the", "")
+
+
+def _match_tool(name: str, allowed: set[str]) -> str | None:
+    """The allowed tool the model meant, tolerating small slips like "searchtheweb" for search_web."""
+    if name in allowed:
+        return name
+    table = {_norm_tool(a): a for a in allowed}
+    key = _norm_tool(name)
+    if key in table:
+        return table[key]
+    words = lambda s: frozenset(w for w in re.split(r"[^a-z]+", s.lower()) if w and w != "the")
+    by_words = {words(a): a for a in allowed}
+    if words(name) in by_words:  # same words, other order: web_search → search_web
+        return by_words[words(name)]
+    close = difflib.get_close_matches(key, list(table), n=1, cutoff=0.85)
+    return table[close[0]] if close else None
 
 
 def _role(message) -> str:
@@ -218,40 +248,49 @@ class FridayBrain:
                 self.tools = None
                 return await self._stream_once(messages, [], on_sentence)
             raise
-        held = None  # replies that start with "{" may be a tool call written as text: don't speak them yet
+        # A tool call can also arrive as JSON text, alone or after a sentence ("I'll check. {"name": ...}").
+        # From the first "{" on, nothing is spoken until the reply is complete and we know what it is.
+        cut = None
         async for chunk in stream:
             msg = chunk.message
             if msg.content:
-                content += msg.content
-                if held is None and content.strip():
-                    held = content.lstrip().startswith("{")
-                if held is False:
-                    sentences.feed(msg.content)
+                piece = msg.content
+                content += piece
+                if cut is None and "{" in piece:
+                    cut = len(content) - len(piece) + piece.index("{")
+                    piece = piece[:piece.index("{")]
+                elif cut is not None:
+                    piece = ""
+                if piece:
+                    sentences.feed(piece)
             if msg.tool_calls:
                 tool_calls.extend(msg.tool_calls)
-        if held:
-            call = self._text_tool_call(content, {t["function"]["name"] for t in tools or []})
+        if cut is not None:
+            before, tail = content[:cut].strip(), content[cut:]
+            call = None if tool_calls else self._text_tool_call(tail, {t["function"]["name"] for t in tools or []})
             if call is not None:
-                return "", [call]
-            if _looks_like_tool_json(content):  # a tool call we won't run: never read JSON aloud
-                content = f"Could you say that again a bit more specifically, {self.cfg.USER_TITLE}?"
-            sentences.feed(content)
+                sentences.flush()
+                return before, [call]
+            if _looks_like_tool_json(tail):  # a tool call we won't run: never read JSON aloud
+                content = before or f"Could you say that again a bit more specifically, {self.cfg.USER_TITLE}?"
+                if not before:
+                    sentences.feed(content)
+            else:  # just a brace in ordinary text
+                sentences.feed(tail)
         sentences.flush()
         return content, tool_calls
 
     def _text_tool_call(self, content: str, offered: set[str]):
         """Recover a tool call the model wrote as plain JSON text, e.g. {"name": "...", "parameters": {...}}."""
-        try:
-            data = json.loads(content.strip())
-        except ValueError:
-            return None
-        if not isinstance(data, dict):
+        data = _parse_json_object(content)
+        if data is None:
             return None
         name = data.get("name") or (data.get("function") or {}).get("name")
         args = data.get("parameters") or data.get("arguments") or {}
         known = {t["function"]["name"] for t in self.tools or []}
         allowed = (offered | SAFE_RECOVERY) & known  # never auto-run an action tool that wasn't offered
-        if name not in allowed or not isinstance(args, dict):
+        name = _match_tool(name, allowed) if isinstance(name, str) else None
+        if name is None or not isinstance(args, dict):
             return None
         return ollama.Message.ToolCall(function=ollama.Message.ToolCall.Function(name=name, arguments=args))
 
