@@ -563,6 +563,83 @@
   const now = () => Date.now() / 1000;
   let online = false, status = null, overview = null, wakeWord = true;
 
+  // --- Motion (motion.dev, bundled in /vendor) ---------------------------------------------------
+  // Every animation goes through A(): with reduced motion, or if Motion failed to load, nothing animates
+  // and the page simply shows its final state.
+  const M = window.Motion;
+  const MOTION = !!(M && M.animate) && !reducedMotion;
+  const EASE = [0.22, 1, 0.36, 1];
+  const SPRING = { type: "spring", stiffness: 420, damping: 32 };
+  function A(target, keyframes, options) {
+    if (!MOTION) return Promise.resolve();
+    try { return Promise.resolve(M.animate(target, keyframes, options)).catch(() => {}); } catch { return Promise.resolve(); }
+  }
+  const stagger = (step, opts) => (MOTION && M.stagger ? M.stagger(step, opts) : 0);
+  const cssVar = (name) => getComputedStyle(root).getPropertyValue(name).trim();
+  function rgba(hex, a) {
+    const h = hex.replace("#", ""), n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
+    return isNaN(n) ? `rgba(63,216,240,${a})` : `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  // numbers roll to their new value
+  function countTo(node, value, fmt) {
+    const from = Number(node.dataset.v);
+    node.dataset.v = value;
+    if (!MOTION || !isFinite(from) || from === value) { node.textContent = fmt(value); return; }
+    try { M.animate(from, value, { duration: 0.7, ease: EASE, onUpdate: (v) => { node.textContent = fmt(v); } }); }
+    catch { node.textContent = fmt(value); }
+  }
+  // a tag flashes when its text changes
+  function setTag(node, text) {
+    if (node.textContent === text) return;
+    const first = node.textContent === "" || node.textContent === "--";
+    node.textContent = text;
+    if (!first) A(node, { filter: ["brightness(2.4)", "brightness(1)"], scale: [1.08, 1] }, { duration: 0.5, ease: EASE });
+  }
+  // decoding-text effect for the core state word
+  const GLYPHS = "<>/\\[]{}#*+=01XZ";
+  function scramble(node, text) {
+    cancelAnimationFrame(node._scr);
+    if (!MOTION) { node.textContent = text; return; }
+    const t0 = performance.now(), dur = 420;
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / dur), done = Math.floor(p * text.length);
+      let out = text.slice(0, done);
+      for (let i = done; i < text.length; i++) out += text[i] === " " ? " " : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+      node.textContent = out;
+      if (p < 1) node._scr = requestAnimationFrame(step);
+    };
+    node._scr = requestAnimationFrame(step);
+  }
+  // buttons give under the finger
+  if (MOTION) {
+    document.addEventListener("pointerdown", (ev) => {
+      const b = ev.target.closest && ev.target.closest(".btn, .palette button, nav button");
+      if (!b || b.disabled) return;
+      A(b, { scale: 0.93 }, SPRING);
+      const up = () => { A(b, { scale: 1 }, { type: "spring", stiffness: 500, damping: 18 }); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); };
+      addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    });
+  }
+  // the dashboard starts hidden behind the boot log, then assembles itself
+  const REVEAL = "header, #view-overview .col > *, footer, #links";
+  if (MOTION) document.querySelectorAll(REVEAL).forEach((n) => { n.style.opacity = "0"; });
+  let linksIntro = false;
+  function reveal() {
+    if (!MOTION) return;
+    const clear = (sel) => document.querySelectorAll(sel).forEach((n) => { n.style.opacity = ""; n.style.transform = ""; });
+    A("header", { opacity: [0, 1], y: [-14, 0] }, { duration: 0.5, ease: EASE }).finally(() => clear("header"));
+    A("#col-left > *", { opacity: [0, 1], x: [-26, 0] }, { duration: 0.6, ease: EASE, delay: stagger(0.08, { startDelay: 0.12 }) })
+      .finally(() => clear("#col-left > *"));
+    A("#col-right > *", { opacity: [0, 1], x: [26, 0] }, { duration: 0.6, ease: EASE, delay: stagger(0.08, { startDelay: 0.12 }) })
+      .finally(() => clear("#col-right > *"));
+    A("#col-centre > *", { opacity: [0, 1], y: [18, 0] }, { duration: 0.6, ease: EASE, delay: stagger(0.07, { startDelay: 0.05 }) })
+      .finally(() => clear("#col-centre > *"));
+    const spin = A("#reactor", { scale: [0.82, 1], rotate: [-25, 0] }, { type: "spring", stiffness: 90, damping: 15, delay: 0.15 });
+    const foot = A("footer", { opacity: [0, 1], y: [14, 0] }, { duration: 0.5, ease: EASE, delay: 0.45 }).finally(() => clear("footer"));
+    // node lines draw once everything has landed, so they meet the panels where they finally sit
+    Promise.all([spin, foot]).finally(() => { $("reactor").style.transform = ""; $("links").style.opacity = ""; linksIntro = true; drawLinks(); });
+  }
+
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const ago = (ts) => {
     const s = Math.max(0, now() - ts);
@@ -582,7 +659,11 @@
     document.querySelectorAll(".palette button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === p)));
     try { localStorage.setItem("friday-palette", p); } catch {}
   }
-  document.querySelectorAll(".palette button").forEach((b) => b.addEventListener("click", () => setPalette(b.dataset.p)));
+  document.querySelectorAll(".palette button").forEach((b) => b.addEventListener("click", () => {
+    if (root.dataset.palette === b.dataset.p) return;
+    setPalette(b.dataset.p);
+    A("#sweep", { y: ["-30vh", "110vh"], opacity: [1, 1, 0] }, { duration: 0.75, ease: [0.4, 0, 0.2, 1] });
+  }));
 
   // --- tabs -----------------------------------------------------------------------------------
   let view = "overview";
@@ -590,12 +671,25 @@
     view = v;
     document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === v)));
     document.querySelectorAll(".view").forEach((s) => s.classList.toggle("on", s.id === `view-${v}`));
+    moveInk(true);
+    const on = $(`view-${v}`);
+    A(on, { opacity: [0, 1], y: [12, 0] }, { duration: 0.4, ease: EASE }).finally(() => { on.style.transform = ""; on.style.opacity = ""; });
     if (v === "memory") loadMemory();
     if (v === "notes") loadNotes();
     if (v === "conversation") { const t = $("transcript"); t.scrollTop = t.scrollHeight; }
     if (v === "overview") requestAnimationFrame(drawLinks);
   }
-  document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+  document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => { if (b.dataset.view !== view) showView(b.dataset.view); }));
+  function moveInk(animated) {
+    const b = document.querySelector(`nav button[data-view="${view}"]`), ink = $("nav-ink");
+    if (!b) return;
+    const to = { left: `${b.offsetLeft}px`, width: `${b.offsetWidth}px` };
+    if (animated && MOTION) A(ink, to, { type: "spring", stiffness: 380, damping: 30 });
+    else Object.assign(ink.style, to);
+  }
+  addEventListener("resize", () => moveInk(false));
+  document.fonts && document.fonts.ready.then(() => moveInk(false));
+  moveInk(false);
 
   // --- reactor geometry -------------------------------------------------------------------------
   const pt = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [250 + r * Math.cos(a), 250 + r * Math.sin(a)]; };
@@ -715,6 +809,16 @@
       }
     }
     svg.innerHTML = out.join("");
+    if (linksIntro) {
+      linksIntro = false;
+      svg.querySelectorAll("path").forEach((p, i) => {
+        const len = p.getTotalLength();
+        p.style.strokeDasharray = `${len}`; p.style.strokeDashoffset = `${len}`;
+        A(p, { strokeDashoffset: [len, 0] }, { duration: 0.8, ease: EASE, delay: 0.05 * i })
+          .finally(() => { p.style.strokeDasharray = ""; p.style.strokeDashoffset = ""; });
+      });
+      A(svg.querySelectorAll("rect, text"), { opacity: [0, 1] }, { duration: 0.3, delay: stagger(0.04, { startDelay: 0.5 }) });
+    }
   }
   new ResizeObserver(() => requestAnimationFrame(drawLinks)).observe($("view-overview"));
   addEventListener("resize", () => requestAnimationFrame(drawLinks));
@@ -731,7 +835,7 @@
 
   // --- state ---------------------------------------------------------------------------------------------
   const STATES = {
-    offline:      ["OFFLINE", "Start her: uv run friday_voice"],
+    offline:      ["OFFLINE", "Run uv run friday_voice"],
     booting:      ["BOOTING", "Loading models"],
     sleeping:     ["ASLEEP", "Say “Hey FRIDAY”"],
     listening:    ["LISTENING", "Go ahead"],
@@ -746,7 +850,10 @@
     state = s;
     document.body.dataset.state = s;
     const [word, hint] = STATES[s] || [s.toUpperCase(), ""];
-    $("core-word").textContent = word;
+    if ($("core-word").textContent !== word) {
+      scramble($("core-word"), word);
+      A("#r-ping", { scale: [1, 2.05], opacity: [0.75, 0] }, { duration: 1, ease: [0.16, 1, 0.3, 1] });
+    }
     $("core-hint").textContent = s === "listening" && !wakeWord ? "Type or speak" : hint;
     WORKING.has(s) ? corePrism.start() : corePrism.stop();
     setLink(s !== "offline");
@@ -812,7 +919,7 @@
   // --- session stats ----------------------------------------------------------------------------------------
   let turns = 0, tools = 0, interrupts = 0, askedAt = null; const replies = [];
   function renderStats() {
-    $("turns").textContent = turns;
+    countTo($("turns"), turns, (v) => String(Math.round(v)));
     $("s-tools").textContent = tools; $("s-int").textContent = interrupts;
     const last = replies[replies.length - 1];
     $("s-reply").textContent = last == null ? "--" : `${last.toFixed(1)} s`;
@@ -876,11 +983,12 @@
     const label = { timer: "Timer", alarm: "Alarm", reminder: "Reminder" }[r.kind] || r.kind;
     return !r.message || r.message === r.kind ? label : r.message;
   }
+  let schedSeen = null, todoSeen = null;
   function renderSchedule() {
     const list = $("sched"); list.textContent = "";
     const items = overview.reminders;
     $("sched-empty").hidden = items.length > 0;
-    $("sched-tag").textContent = items.length ? `${items.length} pending` : "clear";
+    setTag($("sched-tag"), items.length ? `${items.length} pending` : "clear");
     const today = new Date().toDateString();
     items.slice(0, 8).forEach((r, i) => {
       const d = new Date(r.due * 1000), what = reminderLabel(r);
@@ -889,6 +997,7 @@
       const w = el("span", "what", what); w.title = what;
       li.append(t, w, el("span", null, r.kind));
       list.appendChild(li);
+      if (seen && !seen.has(r.id)) A(li, { opacity: [0, 1], x: [-16, 0], backgroundColor: [rgba(cssVar("--c"), 0.22), rgba(cssVar("--c"), i === 0 ? 0.09 : 0)] }, { duration: 0.7, ease: EASE }).finally(() => { li.style.backgroundColor = ""; });
     });
     renderNextUp();
     const t = overview.todos.length;
@@ -904,7 +1013,7 @@
   function renderTodos() {
     const box = $("todos"); box.textContent = "";
     const items = overview.todos;
-    $("list-tag").textContent = `${items.length} open`;
+    setTag($("list-tag"), `${items.length} open`);
     $("list-tag").classList.toggle("att", items.length > 0);
     if (!items.length) { box.appendChild(el("p", "empty", "Nothing on your list. Say “Add buy milk to my list.”")); $("list-more").textContent = ""; return; }
     items.slice(0, 3).forEach((t, i) => {
@@ -918,10 +1027,16 @@
       later.title = `Ask FRIDAY to remind you about “${t.text}” in an hour`;
       later.addEventListener("click", () => { later.disabled = true; send(`Remind me to ${t.text} in 1 hour`); });
       const done = el("button", "btn solid", "Done"); done.type = "button";
-      done.addEventListener("click", () => completeTodo(t.id, done));
+      done.addEventListener("click", async () => {
+        done.disabled = true; later.disabled = true;
+        await A(row, { opacity: [1, 0], x: [0, 48], filter: ["blur(0px)", "blur(2px)"] }, { duration: 0.28, ease: EASE });
+        await A(row, { height: [`${row.offsetHeight}px`, "0px"], paddingTop: 0, paddingBottom: 0, marginBottom: 0 }, { duration: 0.22, ease: EASE });
+        completeTodo(t.id, done);
+      });
       acts.append(later, done);
       row.append(el("span", "who", `#${i + 1}`), body, acts);
       box.appendChild(row);
+      if (seen && !seen.has(t.id)) A(row, { opacity: [0, 1], y: [10, 0], backgroundColor: [rgba(cssVar("--c"), 0.2), "rgba(255,255,255,0.022)"] }, { duration: 0.7, ease: EASE }).finally(() => { row.style.backgroundColor = ""; });
     });
     $("list-more").textContent = items.length > 3 ? `${items.length - 3} more on your list` : `${items.length} on your list`;
   }
@@ -942,7 +1057,7 @@
   function renderLoad() {
     const s = overview.system;
     if (!s || s.cpu == null) return;
-    $("cpu-now").textContent = `${Math.round(s.cpu)}%`;
+    countTo($("cpu-now"), Math.round(s.cpu), (v) => `${Math.round(v)}%`);
     const hist = overview.history.map((h) => h.cpu);
     if (hist.length >= 3) {
       const avg = hist.reduce((a, b) => a + b, 0) / hist.length, delta = Math.round(s.cpu - avg);
@@ -950,11 +1065,11 @@
     } else $("cpu-delta").textContent = "";
     $("cpu-label").textContent = `CPU / ${s.threads || "?"} THREADS`;
     const busy = s.cpu > 85 || s.ram > 92;
-    $("load-tag").textContent = busy ? "under load" : "nominal";
+    setTag($("load-tag"), busy ? "under load" : "nominal");
     $("load-tag").classList.toggle("att", busy);
-    $("t-ram").textContent = `${Math.round(s.ram)}%`; $("t-ram-d").textContent = `${s.ram_used.toFixed(1)}/${s.ram_total.toFixed(0)}G`;
-    if (s.gpu) { $("t-gpu").textContent = `${Math.round(s.gpu.load)}%`; $("t-gpu-d").textContent = `${s.gpu.mem_used.toFixed(1)}/${s.gpu.mem_total.toFixed(0)}G`; }
-    else { $("t-gpu").textContent = "--"; $("t-gpu-d").textContent = "none"; }
+    countTo($("t-ram"), Math.round(s.ram), (v) => `${Math.round(v)}%`); $("t-ram-d").textContent = `${s.ram_used.toFixed(1)}/${s.ram_total.toFixed(0)}G`;
+    if (s.gpu) { countTo($("t-gpu"), Math.round(s.gpu.load), (v) => `${Math.round(v)}%`); $("t-gpu-d").textContent = `${s.gpu.mem_used.toFixed(1)}/${s.gpu.mem_total.toFixed(0)}G`; }
+    else { $("t-gpu").dataset.v = ""; $("t-gpu").textContent = "--"; $("t-gpu-d").textContent = "none"; }
     if (s.battery) {
       $("t-third-l").textContent = "BATTERY"; $("t-third").textContent = `${Math.round(s.battery.percent)}%`;
       $("t-third-d").textContent = s.battery.plugged ? "AC" : "";
@@ -1017,6 +1132,8 @@
       const t = el("span", "t", text); t.title = text;
       li.append(el("time", null, hms(ts)), el("span", "who", who), t);
       box.appendChild(li);
+      const tint = kind === "att" ? cssVar("--att") : cssVar("--c");
+      A(li, { opacity: [0, 1], x: [-12, 0], backgroundColor: [rgba(tint, 0.18), rgba(tint, 0)] }, { duration: 0.8, ease: EASE });
       while (box.children.length > 120) box.firstChild.remove();
       lastFeedFriday = kind === "friday" ? li : null;
     }
@@ -1201,11 +1318,13 @@
     let finished = false;
     const finish = () => {
       if (finished) return; finished = true;
-      box.classList.add("done"); bootPrism.stop(); setTimeout(() => box.remove(), 600); requestAnimationFrame(drawLinks);
+      box.classList.add("done"); bootPrism.stop(); setTimeout(() => box.remove(), 600);
+      if (MOTION) reveal(); else requestAnimationFrame(drawLinks);
     };
     box.addEventListener("click", finish);
     addEventListener("keydown", function skip(ev) { if (ev.key === "Escape") { finish(); removeEventListener("keydown", skip); } });
     bootPrism.start();
+    setTimeout(finish, 9000);   // whatever happens, never leave the boot log up
     const pause = (ms) => new Promise((r) => setTimeout(r, reducedMotion ? 0 : ms));
     const line = async (label, value, ok = true) => {
       if (finished) return;
