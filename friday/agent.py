@@ -19,7 +19,6 @@ import contextlib
 import logging
 import os
 import random
-import socket
 import sys
 import threading
 import time
@@ -343,14 +342,25 @@ class Friday:
                 await stop_hud(hud)
 
 
-def _single_instance_lock(port: int) -> socket.socket | None:
-    """Hold a localhost port as a cross-platform 'already running' lock."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+def _single_instance_lock():
+    """Hold an OS lock on data/friday.lock as the 'already running' lock.
+
+    The OS releases it when the process ends, even after a crash, so a leftover file never blocks a start.
+    (This used to be a localhost port, but other programs can hold any port: ASUS Armoury Crate sits on 7778.)
+    """
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    f = open(config.DATA_DIR / "friday.lock", "a+b")
     try:
-        s.bind(("127.0.0.1", port))
-        return s
+        f.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
     except OSError:
-        s.close()
+        f.close()
         return None
 
 
@@ -396,10 +406,9 @@ def main() -> None:
     logging.basicConfig(level=logging.DEBUG if config.DEBUG else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
 
-    lock = _single_instance_lock(config.HUD_PORT + 1)
+    lock = _single_instance_lock()
     if lock is None:
-        print(f"{YELLOW}!{RESET} FRIDAY is already running (check the system tray). "
-              f"Close it first, or set HUD_PORT to something else.")
+        print(f"{YELLOW}!{RESET} FRIDAY is already running (check the system tray). Close it first.")
         sys.exit(1)
 
     code = 0
