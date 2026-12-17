@@ -27,7 +27,10 @@ GROUPS: dict[str, tuple[list[str], list[str]]] = {
         "search the web for the latest iphone", "look up who won the match yesterday", "google this for me",
         "find information about quantum computing news", "what is the price of bitcoin today",
         "who is the current prime minister of japan", "open youtube", "open github.com", "go to wikipedia",
-        "read this article url", "search for the latest SpaceX launch"]),
+        "read this article url", "search for the latest SpaceX launch",
+        "is there a post-credits scene in the new marvel movie", "when does the next season come out",
+        "what's the release date of the new game", "how did the film do at the box office", "who won the election",
+        "is the new avengers movie out yet", "what's the latest on that company"]),
     "weather": (["get_weather"], [
         "what's the weather like", "will it rain today", "temperature in Delhi", "how hot is it outside",
         "weather forecast for tomorrow in Mumbai", "do I need an umbrella"]),
@@ -68,6 +71,16 @@ GROUPS: dict[str, tuple[list[str], list[str]]] = {
         "good morning", "brief me on my day", "daily briefing", "what's my day look like", "morning report"]),
 }
 ALWAYS: list[str] = []        # tools offered on every turn (none: small models misuse them)
+
+# A question that matched no group may still be about something that changed after the model was trained
+# (a new film, a match, a launch): offer web search and let the model decide. Small talk is excluded.
+QUESTION = re.compile(r"^(who|what|when|where|which|why|how|is|are|was|were|does|do|did|has|have|can|will|could|should)\b|\?\s*$")
+SMALL_TALK = re.compile(r"\b(how are you|how's it going|who are you|what can you do|what's up|are you there|how do you feel|"
+                        r"what do you think|tell me a joke|can you hear me)\b")
+# Replies to what FRIDAY just said ("yeah, check it", "go ahead", "I mean the thing you searched") are routed with
+# her last reply as context; their own few words are too vague to embed (they matched the to-do examples).
+FOLLOW_UP = re.compile(r"^(yes|yeah|yep|yup|sure|ok(ay)?|alright|go ahead|go on|do it|do that|please|try( it| again)?|"
+                       r"check( it| that)?|i mean|you can|then do|carry on)\b")
 MATCH = 0.65                   # include a group when an example is this similar (calibrated on test phrases)
 STICKY_TURNS = 2               # keep recently used groups for follow-ups like "cancel it"
 
@@ -96,7 +109,8 @@ KEYWORDS = {
     "vision": r"\b(my screen|on screen|on the screen|this error)\b",
     "documents": r"\bmy (documents|files|docs|pdfs?)\b|\bmy [\w ]{0,20}(agreement|contract|syllabus|lease|report|resume|policy|manual|pdf)\b",
     "news": r"\b(news|headlines|markets?|stocks?)\b",
-    "web": r"\b(search|google|look up|latest)\b|https?://|\.(com|org|in|net)\b",
+    "web": (r"\b(search|google|look (it |that )?up|latest|post.?credits?|box office|release date|released|come[s]? out|"
+            r"trailer|sequel|season \d+|episode|who won|election|ceo of|price of|launch(ed|es)?)\b|https?://|\.(com|org|in|net)\b"),
     "memory": r"\b(remember|forget|do you know (about )?me|recall)\b",
     "remember": r"\b(remember|don't forget|my (name|sister|brother|mom|mother|dad|father|wife|husband|girlfriend|boyfriend|friend|best friend|boss|birthday|exam|favourite|favorite|address|car)|i (like|love|hate|prefer|am allergic|work|study|live)|i'm (allergic|learning|working|studying))\b",
 }
@@ -140,12 +154,25 @@ class ToolRouter:
             return set(GROUPS)
         return chosen
 
-    def select(self, text: str) -> list[dict]:
-        """Tool definitions to offer for this message."""
+    @staticmethod
+    def _keyword_groups(text: str) -> set[str]:
+        lowered = text.lower()
+        return {g for g, pattern in KEYWORDS.items() if re.search(pattern, lowered)}
+
+    def select(self, text: str, last_reply: str = "") -> list[dict]:
+        """Tool definitions to offer for this message (last_reply: what FRIDAY said just before it)."""
         if not self.available:
             return list(self.tools.values())
-        groups = self.groups_for(text)
-        for recent in self._recent:
+        lowered = text.lower().strip()
+        recent = set().union(*self._recent) if self._recent else set()
+        groups: set[str] = set()
+        if last_reply and FOLLOW_UP.match(lowered):
+            # a reply to FRIDAY: her last words and the tools just used say what it's about, not its own few words
+            groups = self._keyword_groups(text) | self._keyword_groups(last_reply) | recent
+        if not groups:
+            groups = self.groups_for(text)
+            if not groups and QUESTION.search(lowered) and not SMALL_TALK.search(lowered):
+                groups = {"web"}
             groups |= recent
         grouped = {n for names_, _ in GROUPS.values() for n in names_}
         names = list(ALWAYS) + [n for n in self.tools if n not in grouped]  # new tools without a group: always offer

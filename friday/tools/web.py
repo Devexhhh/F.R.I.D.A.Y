@@ -142,7 +142,7 @@ def register(mcp):
 
     @mcp.tool()
     async def search_web(query: str) -> str:
-        """Search the internet for recent events or facts you don't know. Never use it for maths, definitions or general knowledge you already have."""
+        """Search the internet for anything that may be new or changed since your training (films, shows, games, sports, releases, people, prices, news) or that you don't recognise. Write a complete query with the exact names the user used, never a title you remember instead, and never their literal words like "check it". Not for maths or timeless facts."""
         def _search() -> list[dict]:
             from ddgs import DDGS
             return list(DDGS().text(query, max_results=5))
@@ -153,7 +153,9 @@ def register(mcp):
             return f"Search failed: {exc}"
         if not results:
             return f"No results found for: {query}"
-        return "\n".join(f"- {r.get('title', '')}: {r.get('body', '')}" for r in results)
+        lines = "\n".join(f"- {r.get('title', '')}: {r.get('body', '')}" for r in results)
+        return (f"Live web results for \"{query}\". They are newer than anything you remember: answer from them, "
+                f"and if they contradict your memory, they are right.\n{lines}")
 
     @mcp.tool()
     async def fetch_url(url: str) -> str:

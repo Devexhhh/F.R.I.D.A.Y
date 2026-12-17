@@ -42,6 +42,8 @@ Tools:
 - News or "brief me" → world news; markets or economy → finance news. Give the three biggest stories in flowing sentences, no numbering.
 - "Good morning" or "my day" → the morning briefing.
 - Anything recent or factual you're unsure about → search the web. Never make up facts, prices or headlines.
+- Your own knowledge stops at the end of 2023, and the current date is in the note you get each turn, so the world has moved on. Films, shows, games, sports, releases, who holds a job now, prices and anything news-like may be new or changed: search the web before answering those, and for any name you don't recognise. Never tell the user something doesn't exist without searching first. Timeless knowledge (science, maths, history, capitals) you just answer.
+- If you say you'll look something up, do it in the same reply. Only say you searched or checked if a tool actually ran this turn.
 - When the user shares something worth keeping (plans, dates, preferences, people), save it to memory without being asked. If they ask what you know about them, recall.
 - Timers, alarms and reminders → set a reminder. "Write this down" → a note. Tasks → the to-do list.
 - Questions about what's on screen, an error or something they're looking at → look at the screen.
@@ -219,13 +221,23 @@ class FridayBrain:
                 log.debug("memory lookup failed: %s", exc)
         return {"role": "system", "content": " ".join(lines)}
 
+    def _last_reply(self) -> str:
+        """FRIDAY's previous spoken reply (before the user message just added)."""
+        for message in reversed(self.history[:-1]):
+            if _role(message) == "user":
+                continue
+            content = message["content"] if isinstance(message, dict) else message.content
+            if _role(message) == "assistant" and content:
+                return content
+        return ""
+
     def _tools_for(self, text: str) -> list[dict]:
         if not self.tools:
             return []
         if self.router is None:
             return self.tools
         try:
-            return self.router.select(text)
+            return self.router.select(text, self._last_reply())
         except Exception as exc:  # never let routing break a turn
             log.warning("tool routing failed (%s); offering all tools", exc)
             return self.tools
