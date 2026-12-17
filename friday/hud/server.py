@@ -11,7 +11,10 @@ import asyncio
 import contextlib
 import json
 import secrets
+import shutil
 import socket
+import subprocess
+import time
 import webbrowser
 from pathlib import Path
 
@@ -19,6 +22,52 @@ from friday.config import config
 from friday.events import bus
 
 STATIC = Path(__file__).parent / "static"
+FONTS = {f.name: f for f in (STATIC / "fonts").glob("*.woff2")}
+STARTED = time.time()
+
+
+def _gpu() -> dict | None:
+    """NVIDIA GPU load and memory via nvidia-smi, or None."""
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run(
+            [exe, "--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=3, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout.strip().splitlines()
+        name, util, used, total = [x.strip() for x in out[0].split(",")]
+        return {"name": name.replace("NVIDIA GeForce ", ""), "load": float(util),
+                "mem_used": float(used) / 1024, "mem_total": float(total) / 1024}
+    except Exception:
+        return None
+
+
+def overview(friday) -> dict:
+    """Live numbers for the HUD side panels (runs in a worker thread)."""
+    import psutil
+
+    from friday import reminders
+    from friday.tools.productivity import memory, open_todos
+
+    mem = psutil.virtual_memory()
+    battery = psutil.sensors_battery()
+    try:
+        memories = len(memory().all())
+    except Exception:
+        memories = None
+    return {
+        "system": {
+            "cpu": psutil.cpu_percent(interval=None),
+            "ram": mem.percent, "ram_used": mem.used / 1e9, "ram_total": mem.total / 1e9,
+            "battery": None if battery is None else {"percent": battery.percent, "plugged": bool(battery.power_plugged)},
+            "gpu": _gpu(),
+        },
+        "reminders": [{"message": r["message"], "kind": r["kind"], "due": r["due"]} for r in reminders.pending()[:5]],
+        "todos": [t["text"] for t in open_todos()[:6]],
+        "memories": memories,
+        "uptime": time.time() - STARTED,
+    }
 
 
 def _port_free(port: int) -> bool:
@@ -52,13 +101,31 @@ def create_app(friday, token: str):
     async def status(request):
         if not host_ok(request):
             return Response("Forbidden", status_code=403)
+        stt = getattr(friday, "stt", None)
+        engine = type(getattr(getattr(friday, "speaker", None), "engine", None)).__name__
         return JSONResponse({
-            "model": config.OLLAMA_MODEL,
+            "model": getattr(getattr(friday, "brain", None), "model", None) or config.OLLAMA_MODEL,
+            "stt": f"{stt.model_name} on {stt.device.upper()}" if stt else None,
+            "tts": {"KokoroEngine": "Kokoro", "SystemEngine": "Windows voice"}.get(engine, "Off"),
+            "vision": config.VISION_MODEL,
+            "city": config.HOME_CITY,
             "voice": not friday.args.text,
             "wake_word": config.WAKE_WORD and not friday.args.text,
             "language": "English + Hindi" if config.multilingual else "English",
             "state": bus.state,
         })
+
+    async def overview_route(request):
+        if not host_ok(request) or request.headers.get("x-friday-token") != token:
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        return JSONResponse(await asyncio.to_thread(overview, friday), headers={"Cache-Control": "no-store"})
+
+    async def font(request):
+        path = FONTS.get(request.path_params["name"])
+        if not host_ok(request) or path is None:
+            return Response("Not found", status_code=404)
+        return Response(path.read_bytes(), media_type="font/woff2",
+                        headers={"Cache-Control": "public, max-age=604800"})
 
     async def events(request):
         if not host_ok(request):
@@ -99,6 +166,8 @@ def create_app(friday, token: str):
         Route("/api/status", status),
         Route("/api/events", events),
         Route("/api/say", say, methods=["POST"]),
+        Route("/api/overview", overview_route),
+        Route("/fonts/{name}", font),
     ])
 
 

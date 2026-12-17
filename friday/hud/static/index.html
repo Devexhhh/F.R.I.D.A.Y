@@ -1,220 +1,371 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="cyan">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>F.R.I.D.A.Y.</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23061019' stroke='%23FFB547' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23FFE2A8'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2301070b' stroke='%235ce1ff' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23e9fbff'/%3E%3C/svg%3E">
+<link rel="preload" href="/fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* Fonts are bundled (SIL OFL 1.1, see fonts/OFL-*.txt) so the HUD works offline. */
+  @font-face { font-family: "VT323"; src: url("/fonts/vt323-latin.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+               font-weight: 100 800; font-display: swap; }
+
   :root {
-    --void: #061019;
-    --void-2: #0b1c2a;
-    --amber: #ffb547;
-    --ember: #ff7a1a;
-    --cyan: #7fe7ff;
-    --ink: #cfe3ee;
-    --ink-dim: #7d97a8;
-    --alert: #ff5a5a;
-    --line: rgba(255, 181, 71, 0.22);
-    --glow: var(--amber);
+    --void: #01070b;
+    --glass: rgba(5, 19, 28, 0.74);
+    --ink: #d4eef8;
+    --ink-dim: #6e8f9e;
+    --alert: #ff5a6a;
     --level: 0;      /* speaking loudness 0..1 */
     --mic: 0;        /* mic loudness 0..1 */
-    font-family: "Bahnschrift", "DIN Alternate", "DIN Next", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Mono", Consolas, "Nirmala UI", monospace;
+    --crt: "VT323", "JetBrains Mono", Consolas, "Nirmala UI", monospace;
+    font-family: var(--mono);
     color: var(--ink);
   }
+  /* Palettes: cyan glass (default), ember (FRIDAY's original amber), ice. */
+  [data-palette="cyan"]  { --accent: #5ce1ff; --accent-2: #1ba3c6; --core: #e9fbff; --attention: #ffcf5c; --line: rgba(92, 225, 255, 0.18); }
+  [data-palette="ember"] { --accent: #ffb547; --accent-2: #ff7a1a; --core: #fff3da; --attention: #7fe7ff; --line: rgba(255, 181, 71, 0.2); }
+  [data-palette="ice"]   { --accent: #dff4ff; --accent-2: #8fb8cc; --core: #ffffff; --attention: #ffcf5c; --line: rgba(223, 244, 255, 0.16); }
+
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
     background:
-      radial-gradient(ellipse 60% 55% at 50% 42%, rgba(255, 140, 40, 0.10), transparent 70%),
-      radial-gradient(ellipse at 50% 120%, #0e2a3d 0%, var(--void) 60%);
-    background-color: var(--void);
+      radial-gradient(ellipse 46% 52% at 50% 46%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 72%),
+      linear-gradient(var(--void), var(--void));
     display: grid;
     grid-template-rows: auto 1fr auto;
     min-height: 100vh;
     overflow: hidden;
   }
-  /* faint scanlines: the one texture on the page */
+  /* blueprint grid + scanlines: the page's only textures */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background:
+      linear-gradient(color-mix(in srgb, var(--accent) 5%, transparent) 1px, transparent 1px) 0 0 / 44px 44px,
+      linear-gradient(90deg, color-mix(in srgb, var(--accent) 5%, transparent) 1px, transparent 1px) 0 0 / 44px 44px;
+    mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 30%, transparent 85%);
+  }
   body::after {
     content: ""; position: fixed; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.018) 0 1px, transparent 1px 3px);
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.016) 0 1px, transparent 1px 3px);
   }
+  ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 
+  /* --- Top bar ---------------------------------------------------------------- */
   header {
-    display: flex; align-items: baseline; justify-content: space-between;
-    padding: 18px 28px 0;
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 24px;
+    padding: 14px 24px 10px; border-bottom: 1px solid var(--line);
   }
-  .wordmark {
-    font-size: 15px; letter-spacing: 0.32em; font-weight: 600; color: var(--amber);
-    font-stretch: condensed;
+  .wordmark { font-family: var(--crt); font-size: 30px; line-height: 1; color: var(--accent); letter-spacing: 0.08em;
+              text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .wordmark small { font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-dim); margin-left: 10px; }
+  .specs { display: flex; gap: 20px; font-size: 12px; color: var(--ink-dim); overflow: hidden; white-space: nowrap; }
+  .specs b { color: var(--ink); font-weight: 400; }
+  .top-right { display: flex; align-items: center; gap: 22px; }
+  .palette { display: flex; border: 1px solid var(--line); }
+  .palette button {
+    background: none; border: 0; color: var(--ink-dim); font: inherit; font-size: 11px; padding: 5px 10px; cursor: pointer;
   }
-  .wordmark small { letter-spacing: 0.08em; color: var(--ink-dim); font-weight: 400; margin-left: 10px; }
-  .meta { display: flex; gap: 22px; font-size: 13px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
-  .meta b { color: var(--ink); font-weight: 500; }
+  .palette button::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: var(--swatch); }
+  .palette button[aria-pressed="true"] { color: var(--void); background: var(--accent); }
+  .palette button[aria-pressed="true"]::before { background: var(--void); }
+  .clock { text-align: right; }
+  .clock b { display: block; font-family: var(--crt); font-weight: 400; font-size: 32px; line-height: 0.9; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .clock span { font-size: 11px; color: var(--ink-dim); }
 
+  /* --- Layout --------------------------------------------------------------------- */
   main {
     display: grid;
-    grid-template-columns: minmax(260px, 1fr) minmax(340px, 520px) minmax(220px, 0.8fr);
-    gap: 28px;
-    padding: 10px 28px;
-    min-height: 0;
+    grid-template-columns: minmax(250px, 0.82fr) minmax(360px, 1.25fr) minmax(300px, 1fr);
+    gap: 22px; padding: 18px 24px 12px; min-height: 0;
   }
+  .col { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
 
-  /* --- Reactor ------------------------------------------------------------ */
-  .core-col { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
-  .reactor { width: min(100%, 52vh); aspect-ratio: 1; position: relative; }
+  /* Panels: glass with HUD corner brackets */
+  .panel {
+    position: relative; background: var(--glass); border: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0; padding: 12px 14px 12px;
+    backdrop-filter: blur(6px);
+  }
+  .panel::before, .panel::after {
+    content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none;
+    border-color: var(--accent); border-style: solid; opacity: 0.85;
+  }
+  .panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .panel::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .panel h2 { margin: 0; font-family: var(--crt); font-weight: 400; font-size: 23px; line-height: 1; color: var(--accent); }
+  .panel h2::before { content: "› "; color: var(--ink-dim); }
+  .tag { font-size: 11px; color: var(--ink-dim); border: 1px solid var(--line); padding: 2px 7px; white-space: nowrap; }
+  .tag.live { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .scroll { overflow-y: auto; min-height: 0; flex: 1; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .empty { color: var(--ink-dim); font-size: 12.5px; line-height: 1.6; margin: 2px 0 0; }
+
+  /* System vitals */
+  .vital { margin-bottom: 13px; }
+  .vital:last-child { margin-bottom: 0; }
+  .vital-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--ink-dim); }
+  .vital-row .lead { flex: 1; border-bottom: 1px dotted color-mix(in srgb, var(--ink-dim) 45%, transparent); transform: translateY(-4px); }
+  .vital-row b { font-family: var(--crt); font-weight: 400; font-size: 24px; line-height: 0.9; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .vital-row small { font-size: 11px; margin-left: -5px; }
+  .meter {
+    height: 7px; margin-top: 5px; background: color-mix(in srgb, var(--accent) 14%, transparent);
+    mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
+  }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.6s ease; }
+  .meter.hot i { background: var(--attention); }
+
+  /* Up next */
+  .next-list { list-style: none; margin: 0 0 12px; padding: 0; }
+  .next-list li { display: grid; grid-template-columns: 88px 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 13px; }
+  .next-list time { white-space: nowrap; font-family: var(--crt); font-size: 21px; line-height: 0.9; color: var(--attention); font-variant-numeric: tabular-nums; }
+  .next-list .kind { display: block; color: var(--ink-dim); font-size: 11px; margin-top: 2px; }
+  .todo-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .todo-list li { padding: 4px 0; display: flex; gap: 10px; }
+  .todo-list li::before { content: "[ ]"; color: var(--ink-dim); }
+  .sub { margin: 4px 0 6px; font-size: 11px; color: var(--ink-dim); }
+
+  /* --- Centre: greeting + reactor ------------------------------------------------------ */
+  .core-col { align-items: center; justify-content: safe center; text-align: center; gap: 6px; }
+  .greeting { margin: 0; font-family: var(--crt); font-weight: 400; font-size: clamp(32px, 3.6vw, 50px); line-height: 1; color: var(--ink); }
+  .brief { margin: 2px 0 0; font-size: 13px; color: var(--ink-dim); min-height: 1.4em; }
+  .brief em { font-style: normal; color: var(--attention); }
+  .reactor { width: min(100%, 47vh); aspect-ratio: 1; position: relative; margin: 4px 0; }
   .reactor svg { width: 100%; height: 100%; overflow: visible; }
-  .ring-ticks { transform-origin: 200px 200px; animation: spin 60s linear infinite; }
-  .ring-seg   { transform-origin: 200px 200px; animation: spin 24s linear infinite reverse; }
-  .coils      { transform-origin: 200px 200px; }
-  .mic-ring   { stroke: var(--cyan); opacity: calc(0.12 + var(--mic) * 0.88); stroke-width: calc(1.5px + var(--mic) * 7px); transition: opacity .08s, stroke-width .08s; }
-  .core       { transform-origin: 200px 200px; transform: scale(calc(0.86 + var(--level) * 0.42)); }
+  .ring-ticks { transform-origin: 200px 200px; animation: spin 80s linear infinite; }
+  .ring-arcs  { transform-origin: 200px 200px; animation: spin 30s linear infinite reverse; }
+  .ring-dash  { transform-origin: 200px 200px; animation: spin 45s linear infinite; }
+  .mic-ring   { stroke: var(--accent); opacity: calc(0.12 + var(--mic) * 0.88); stroke-width: calc(1.5px + var(--mic) * 7px); transition: opacity .08s, stroke-width .08s; }
+  .core       { transform-origin: 200px 200px; transform: scale(calc(0.86 + var(--level) * 0.42)); transition: opacity .25s; }
   .core-glow  { opacity: calc(0.35 + var(--level) * 0.65); }
-  .halo       { filter: blur(18px); opacity: calc(0.18 + var(--level) * 0.5); }
+  .halo       { filter: blur(20px); opacity: calc(0.16 + var(--level) * 0.5); transition: opacity .25s; }
 
-  [data-state="thinking"] .ring-seg,
-  [data-state="transcribing"] .ring-seg { animation-duration: 2.4s; }
-  [data-state="thinking"] { --glow: var(--ember); }
-  [data-state="sleeping"] .reactor,
-  [data-state="paused"] .reactor { filter: saturate(0.35) brightness(0.62); }
+  /* Prism Bloom takes over the core while FRIDAY is working */
+  .prism-slot { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+                opacity: 0; transition: opacity .25s; }
+  [data-state="thinking"] .prism-slot, [data-state="transcribing"] .prism-slot, [data-state="booting"] .prism-slot { opacity: 1; }
+  [data-state="thinking"] .core, [data-state="transcribing"] .core, [data-state="booting"] .core { opacity: 0; }
+  [data-state="thinking"] .ring-arcs, [data-state="transcribing"] .ring-arcs { animation-duration: 3s; }
+  [data-state="sleeping"] .reactor, [data-state="paused"] .reactor { filter: saturate(0.35) brightness(0.6); }
   [data-state="sleeping"] .core { animation: breathe 5s ease-in-out infinite; }
-  [data-state="offline"] .reactor { filter: grayscale(1) brightness(0.4); }
-  [data-state="offline"] .ring-ticks, [data-state="offline"] .ring-seg { animation-play-state: paused; }
-
+  [data-state="offline"] .reactor { filter: grayscale(1) brightness(0.38); }
+  [data-state="offline"] .ring-ticks, [data-state="offline"] .ring-arcs, [data-state="offline"] .ring-dash { animation-play-state: paused; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes breathe { 50% { transform: scale(0.8); } }
 
-  .status { text-align: center; margin-top: 6px; }
-  .status h1 {
-    margin: 0; font-size: clamp(34px, 5.4vw, 64px); line-height: 1; font-weight: 300;
-    font-stretch: condensed; letter-spacing: 0.02em; color: var(--glow);
-    text-shadow: 0 0 24px color-mix(in srgb, var(--glow) 45%, transparent);
-  }
-  .status p { margin: 8px 0 0; color: var(--ink-dim); font-size: 15px; min-height: 1.3em; }
+  .state-word { margin: 0; font-family: var(--crt); font-weight: 400; font-size: clamp(30px, 3vw, 42px); line-height: 1; color: var(--accent);
+                text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 50%, transparent); }
+  .state-hint { margin: 4px 0 0; color: var(--ink-dim); font-size: 12.5px; min-height: 1.3em; }
   .stop {
-    margin-top: 14px; visibility: hidden;
-    background: transparent; color: var(--amber); border: 1px solid var(--line);
-    border-radius: 999px; padding: 7px 20px; font: inherit; font-size: 14px; cursor: pointer;
+    margin-top: 10px; visibility: hidden; background: transparent; color: var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); padding: 6px 22px; font: inherit; font-size: 13px; cursor: pointer;
   }
   [data-state="speaking"] .stop, [data-state="thinking"] .stop { visibility: visible; }
-  .stop:hover { border-color: var(--amber); }
+  .stop:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
-  /* --- Panels -------------------------------------------------------------- */
-  .panel { min-height: 0; display: flex; flex-direction: column; }
-  .panel h2 {
-    margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--ink-dim);
-    letter-spacing: 0.06em; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  /* Prism Bloom dot matrix (5x5). Ported from dotmatrix "Prism Bloom" (dotm-square-14). */
+  .dmx { display: grid; grid-template-columns: repeat(5, var(--dot)); gap: var(--gap); }
+  .dmx span {
+    width: var(--dot); height: var(--dot); border-radius: 50%; opacity: 0.08;
+    background: linear-gradient(145deg, #12c2e9 0%, #c471ed 45%, #f64f59 100%);
+    background-size: var(--span) var(--span);
+    transition: opacity 180ms cubic-bezier(0.4, 0, 0.2, 1), filter 180ms cubic-bezier(0.4, 0, 0.2, 1);
+    filter: drop-shadow(0 0 calc(var(--dot) * 0.75 * var(--bloom, 0)) #9e7de8)
+            drop-shadow(0 0 calc(var(--dot) * 1.35 * var(--bloom, 0)) #9e7de8);
   }
-  .scroll { overflow-y: auto; min-height: 0; flex: 1; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  .transcript { mask-image: linear-gradient(to bottom, transparent 0, #000 40px); padding-top: 30px; }
 
-  .msg { margin: 0 0 14px; max-width: 62ch; line-height: 1.45; font-size: 16px; }
-  .msg .who { display: block; font-size: 12px; letter-spacing: 0.08em; margin-bottom: 2px; }
-  .msg.friday .who { color: var(--amber); }
-  .msg.user .who { color: var(--cyan); }
-  .msg.user { color: #e9f8ff; }
-  .msg.note { color: var(--ink-dim); font-size: 13px; font-style: italic; }
+  /* Conversation & activity */
+  .msg { margin: 0 0 13px; line-height: 1.55; font-size: 14px; max-width: 64ch; }
+  .msg .who { display: block; font-size: 11px; margin-bottom: 1px; }
+  .msg.friday .who { color: var(--accent); }
+  .msg.user .who { color: var(--attention); }
+  .msg.user .who::before, .msg.friday .who::before { content: "› "; color: var(--ink-dim); }
+  .msg.note { color: var(--ink-dim); font-size: 12px; }
+  .msg.note::before { content: "// "; }
+  .act { display: grid; grid-template-columns: 54px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 12.5px; }
+  .act time { font-family: var(--crt); font-size: 19px; line-height: 0.95; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .act .detail { display: block; color: var(--ink-dim); font-size: 11.5px; overflow-wrap: anywhere; margin-top: 1px; }
+  .act.reminder .what { color: var(--attention); }
+  .col-right .chat { flex: 1.7; }
+  .col-right .log { flex: 1; }
+  .col-left .vitals { flex: 0 0 auto; }
+  .col-left .next { flex: 1; }
 
-  .act { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 14px; }
-  .act time { color: var(--ink-dim); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 2px; }
-  .act .what { color: var(--ink); }
-  .act .detail { display: block; color: var(--ink-dim); font-size: 12px; overflow-wrap: anywhere; margin-top: 2px; }
-  .act.reminder .what { color: var(--ember); }
-  .empty { color: var(--ink-dim); font-size: 14px; line-height: 1.5; }
-
-  /* --- Command bar ------------------------------------------------------------ */
-  form { display: flex; gap: 12px; padding: 14px 28px 22px; max-width: 980px; width: 100%; margin: 0 auto; }
+  /* --- Command line + status bar ---------------------------------------------------------- */
+  footer { padding: 0 24px 14px; }
+  form { display: flex; gap: 0; border: 1px solid var(--line); background: var(--glass); }
+  form label { display: flex; align-items: center; padding: 0 4px 0 16px; font-family: var(--crt); font-size: 26px; color: var(--accent); }
   input {
-    flex: 1; background: rgba(11, 28, 42, 0.75); color: var(--ink); font: inherit; font-size: 16px;
-    border: 1px solid var(--line); border-radius: 10px; padding: 13px 16px;
+    flex: 1; min-width: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px;
+    border: 0; padding: 13px 10px; caret-color: var(--accent);
   }
   input::placeholder { color: var(--ink-dim); }
   button.send {
-    background: var(--amber); color: #1b0f00; border: 0; border-radius: 10px; padding: 0 26px;
-    font: inherit; font-weight: 600; font-size: 15px; cursor: pointer;
+    background: var(--accent); color: var(--void); border: 0; padding: 0 26px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
   }
   button.send:disabled { opacity: 0.5; cursor: default; }
-  input:focus-visible, button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  input:focus-visible { outline: none; }
+  form:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .statusbar { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 9px; font-size: 11px; color: var(--ink-dim); }
+  .statusbar b { color: var(--ink); font-weight: 400; margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .statusbar .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--alert); margin-right: 6px; vertical-align: 1px; }
+  .statusbar .dot.on { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
-  @media (max-width: 960px) {
-    body { overflow: auto; }
+  /* --- Boot log (once per page load) ------------------------------------------------------- */
+  .boot { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--void); transition: opacity .5s; }
+  .boot.done { opacity: 0; pointer-events: none; }
+  .boot-box { display: flex; gap: 26px; align-items: flex-start; font-size: 13px; }
+  .boot pre { margin: 0; font: inherit; color: var(--ink-dim); line-height: 1.75; min-width: 38ch; white-space: pre-wrap; }
+  .boot pre .ok { color: var(--accent); }
+  .boot pre .bad { color: var(--alert); }
+  .boot pre .title { font-family: var(--crt); font-size: 30px; color: var(--accent); line-height: 1.2; }
+
+  @media (max-width: 1180px) {
+    body { overflow: auto; height: auto; }
+    header { grid-template-columns: auto 1fr; }
+    .top-right { justify-self: end; }
+    .specs { display: none; }
+    main { grid-template-columns: minmax(340px, 1fr) minmax(300px, 1fr); }
+    .reactor { width: min(100%, 44vh, 380px); }
+    .col-right .panel { max-height: 300px; min-height: 180px; }
+    .col-left { grid-column: 1 / -1; flex-direction: row; order: 3; }
+    .col-left .panel { flex: 1; max-height: 300px; }
+  }
+  @media (max-width: 820px) {
+    body { overflow: auto; height: auto; }
     main { grid-template-columns: 1fr; }
-    .core-col { order: -1; }
-    .reactor { width: min(78vw, 360px); }
-    .panel { max-height: 40vh; }
-    header { padding: 14px 16px 0; } main { padding: 8px 16px; } form { padding: 12px 16px 18px; }
-    .meta .optional { display: none; }
+    .col-left { flex-direction: column; }
+    .col-right .panel { max-height: 46vh; }
+    .reactor { width: min(80vw, 340px); }
+    header { grid-template-columns: 1fr auto; padding: 12px 16px 8px; }
+    .palette { display: none; }
+    .wordmark small { display: none; }
+    main { padding: 14px 16px; } footer { padding: 0 16px 14px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ring-ticks, .ring-seg, [data-state="sleeping"] .core { animation: none !important; }
-    .mic-ring { transition: none; }
+    .ring-ticks, .ring-arcs, .ring-dash, [data-state="sleeping"] .core { animation: none !important; }
+    .mic-ring, .meter i, .boot { transition: none; }
   }
 </style>
 </head>
 <body data-state="offline">
+<div class="boot" id="boot" aria-hidden="true">
+  <div class="boot-box">
+    <div class="dmx" id="boot-prism" style="--dot: 7px; --gap: 5px;"></div>
+    <pre id="boot-log"></pre>
+  </div>
+</div>
+
 <header>
   <div class="wordmark">F.R.I.D.A.Y.<small>local edition</small></div>
-  <div class="meta">
-    <span class="optional">Model <b id="model">—</b></span>
-    <span class="optional">Language <b id="lang">—</b></span>
-    <b id="clock">--:--</b>
+  <div class="specs" aria-label="Models">
+    <span>Brain <b id="spec-llm">—</b></span>
+    <span>Ears <b id="spec-stt">—</b></span>
+    <span>Voice <b id="spec-tts">—</b></span>
+    <span>Eyes <b id="spec-vision">—</b></span>
+  </div>
+  <div class="top-right">
+    <div class="palette" role="group" aria-label="Colour theme">
+      <button type="button" data-p="cyan"  style="--swatch:#5ce1ff">Cyan</button>
+      <button type="button" data-p="ember" style="--swatch:#ffb547">Ember</button>
+      <button type="button" data-p="ice"   style="--swatch:#dff4ff">Ice</button>
+    </div>
+    <div class="clock"><b id="clock">--:--:--</b><span id="date"></span></div>
   </div>
 </header>
 
 <main>
-  <section class="panel" aria-label="Conversation">
-    <h2>Conversation</h2>
-    <div class="scroll transcript" id="transcript" aria-live="polite">
-      <p class="empty" id="transcript-empty">What you say and what FRIDAY answers shows up here.</p>
-    </div>
-  </section>
+  <div class="col col-left">
+    <section class="panel vitals" aria-label="System">
+      <div class="panel-head"><h2>System</h2><span class="tag" id="gpu-name">this PC</span></div>
+      <div class="vital"><div class="vital-row">CPU<span class="lead"></span><b id="v-cpu">--</b><small>%</small></div><div class="meter" id="m-cpu"><i></i></div></div>
+      <div class="vital"><div class="vital-row">Memory<span class="lead"></span><b id="v-ram">--</b><small id="v-ram-detail">%</small></div><div class="meter" id="m-ram"><i></i></div></div>
+      <div class="vital" id="gpu-block" hidden><div class="vital-row">GPU<span class="lead"></span><b id="v-gpu">--</b><small>%</small></div><div class="meter" id="m-gpu"><i></i></div></div>
+      <div class="vital" id="vram-block" hidden><div class="vital-row">GPU memory<span class="lead"></span><b id="v-vram">--</b><small id="v-vram-detail">GB</small></div><div class="meter" id="m-vram"><i></i></div></div>
+      <div class="vital" id="bat-block" hidden><div class="vital-row"><span id="bat-label">Battery</span><span class="lead"></span><b id="v-bat">--</b><small>%</small></div><div class="meter" id="m-bat"><i></i></div></div>
+    </section>
+    <section class="panel next" aria-label="Up next">
+      <div class="panel-head"><h2>Up next</h2><span class="tag" id="next-count">0</span></div>
+      <div class="scroll">
+        <ul class="next-list" id="reminders"></ul>
+        <p class="empty" id="reminders-empty">No reminders. Try “Remind me at 6 to stretch.”</p>
+        <p class="sub">To-do list</p>
+        <ul class="todo-list" id="todos"></ul>
+        <p class="empty" id="todos-empty">Nothing on your list.</p>
+      </div>
+    </section>
+  </div>
 
-  <section class="core-col" aria-label="FRIDAY status">
+  <section class="col core-col" aria-label="FRIDAY status">
+    <h1 class="greeting" id="greeting">Hello.</h1>
+    <p class="brief" id="brief"></p>
     <div class="reactor" aria-hidden="true">
       <svg viewBox="0 0 400 400">
         <defs>
           <radialGradient id="coreGrad">
-            <stop offset="0" stop-color="#fff6e3"/>
-            <stop offset="0.45" stop-color="#ffd590"/>
-            <stop offset="1" stop-color="var(--glow)" stop-opacity="0"/>
+            <stop offset="0" stop-color="var(--core)"/>
+            <stop offset="0.5" stop-color="var(--accent)" stop-opacity="0.7"/>
+            <stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
           </radialGradient>
         </defs>
-        <circle class="halo" cx="200" cy="200" r="120" fill="var(--glow)"/>
-        <g class="ring-ticks" stroke="var(--amber)" stroke-opacity="0.55">
-          <!-- 72 ticks drawn by script -->
-        </g>
-        <circle class="ring-seg" cx="200" cy="200" r="158" fill="none" stroke="var(--glow)" stroke-width="5"
-                stroke-dasharray="58 24" stroke-opacity="0.85"/>
-        <circle class="mic-ring" cx="200" cy="200" r="136" fill="none"/>
-        <circle cx="200" cy="200" r="118" fill="none" stroke="var(--amber)" stroke-opacity="0.35" stroke-width="1.5"/>
-        <g class="coils" fill="none" stroke="var(--glow)" stroke-width="3" stroke-opacity="0.9"></g>
-        <circle cx="200" cy="200" r="64" fill="rgba(6,16,25,0.85)" stroke="var(--amber)" stroke-opacity="0.6" stroke-width="2"/>
+        <circle class="halo" cx="200" cy="200" r="118" fill="var(--accent)"/>
+        <g class="ring-ticks" stroke="var(--accent)" stroke-opacity="0.5"></g>
+        <circle cx="200" cy="200" r="162" fill="none" stroke="var(--accent)" stroke-opacity="0.1" stroke-width="14"/>
+        <circle class="ring-arcs" cx="200" cy="200" r="162" fill="none" stroke="var(--accent)" stroke-opacity="0.75" stroke-width="14"
+                stroke-dasharray="120 34 52 34 190 34 70 34 150 34 64 34 134 34"/>
+        <circle class="mic-ring" cx="200" cy="200" r="141" fill="none"/>
+        <circle class="ring-dash" cx="200" cy="200" r="127" fill="none" stroke="var(--accent)" stroke-opacity="0.5" stroke-width="2" stroke-dasharray="2 7"/>
+        <circle cx="200" cy="200" r="114" fill="none" stroke="var(--accent)" stroke-opacity="0.3" stroke-width="1"/>
+        <g class="coils" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-opacity="0.8"></g>
+        <circle cx="200" cy="200" r="66" fill="rgba(1,7,11,0.88)" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="2"/>
         <g class="core">
           <circle class="core-glow" cx="200" cy="200" r="58" fill="url(#coreGrad)"/>
-          <circle cx="200" cy="200" r="22" fill="#fff3da"/>
+          <circle cx="200" cy="200" r="21" fill="var(--core)"/>
         </g>
       </svg>
+      <div class="prism-slot"><div class="dmx" id="core-prism" style="--dot: clamp(7px, 1.5vh, 11px); --gap: clamp(5px, 1vh, 8px);"></div></div>
     </div>
-    <div class="status">
-      <h1 id="state-word">Connecting</h1>
-      <p id="state-hint">Waiting for FRIDAY to come online.</p>
-      <button class="stop" id="stop" type="button">Stop</button>
-    </div>
+    <h2 class="state-word" id="state-word">Connecting</h2>
+    <p class="state-hint" id="state-hint">Waiting for FRIDAY to come online.</p>
+    <button class="stop" id="stop" type="button">Stop</button>
   </section>
 
-  <section class="panel" aria-label="Activity">
-    <h2>Activity</h2>
-    <div class="scroll" id="activity">
-      <p class="empty" id="activity-empty">Tools FRIDAY uses and reminders she gives appear here.</p>
-    </div>
-  </section>
+  <div class="col col-right">
+    <section class="panel chat" aria-label="Conversation">
+      <div class="panel-head"><h2>Conversation</h2><span class="tag live" id="link-tag">linking</span></div>
+      <div class="scroll" id="transcript" aria-live="polite">
+        <p class="empty" id="transcript-empty">What you say and what FRIDAY answers shows up here.</p>
+      </div>
+    </section>
+    <section class="panel log" aria-label="Activity">
+      <div class="panel-head"><h2>Activity</h2><span class="tag" id="act-count">0 actions</span></div>
+      <div class="scroll" id="activity">
+        <p class="empty" id="activity-empty">Tools FRIDAY uses and reminders she gives appear here.</p>
+      </div>
+    </section>
+  </div>
 </main>
 
-<form id="cmd" autocomplete="off">
-  <label for="cmd-input" class="visually-hidden" style="position:absolute;left:-9999px">Command</label>
-  <input id="cmd-input" placeholder="Type to FRIDAY, or just say “Hey FRIDAY”" maxlength="2000">
-  <button class="send" type="submit" id="send">Send</button>
-</form>
+<footer>
+  <form id="cmd" autocomplete="off">
+    <label for="cmd-input" aria-label="Command">›</label>
+    <input id="cmd-input" placeholder="Type to FRIDAY, or just say “Hey FRIDAY”" maxlength="2000">
+    <button class="send" type="submit" id="send">Send</button>
+  </form>
+  <div class="statusbar">
+    <span><i class="dot" id="link-dot"></i>Link<b id="sb-link">offline</b></span>
+    <span>Uptime<b id="sb-uptime">--</b></span>
+    <span>Memories<b id="sb-memories">--</b></span>
+    <span>Wake word<b id="sb-wake">--</b></span>
+    <span>Language<b id="sb-lang">--</b></span>
+  </div>
+</footer>
 
 <script>
 (() => {
@@ -222,31 +373,83 @@
   const TITLE = "__FRIDAY_TITLE__";
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
-  let wakeWord = true;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let wakeWord = true, online = false, status = null, overview = null;
 
-  // --- reactor geometry ------------------------------------------------------
+  // --- palette ---------------------------------------------------------------------
+  function setPalette(p) {
+    root.dataset.palette = p;
+    document.querySelectorAll(".palette button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === p)));
+    try { localStorage.setItem("friday-palette", p); } catch {}
+  }
+  let saved = "cyan";
+  try { saved = localStorage.getItem("friday-palette") || "cyan"; } catch {}
+  setPalette(["cyan", "ember", "ice"].includes(saved) ? saved : "cyan");
+  document.querySelectorAll(".palette button").forEach((b) => b.addEventListener("click", () => setPalette(b.dataset.p)));
+
+  // --- reactor geometry ---------------------------------------------------------------
   const ns = "http://www.w3.org/2000/svg";
   const ticks = document.querySelector(".ring-ticks");
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2, long = i % 6 === 0;
-    const r1 = 176, r2 = long ? 190 : 183;
+  for (let i = 0; i < 90; i++) {
+    const a = (i / 90) * Math.PI * 2, long = i % 5 === 0;
+    const r1 = 178, r2 = long ? 192 : 184;
     const l = document.createElementNS(ns, "line");
     l.setAttribute("x1", 200 + r1 * Math.cos(a)); l.setAttribute("y1", 200 + r1 * Math.sin(a));
     l.setAttribute("x2", 200 + r2 * Math.cos(a)); l.setAttribute("y2", 200 + r2 * Math.sin(a));
-    l.setAttribute("stroke-width", long ? 2.4 : 1.2);
+    l.setAttribute("stroke-width", long ? 2.2 : 1);
     ticks.appendChild(l);
   }
   const coils = document.querySelector(".coils");
   for (let i = 0; i < 10; i++) {
     const r = document.createElementNS(ns, "rect");
-    r.setAttribute("x", 188); r.setAttribute("y", 88); r.setAttribute("width", 24); r.setAttribute("height", 26);
-    r.setAttribute("rx", 3); r.setAttribute("transform", `rotate(${i * 36} 200 200)`);
+    r.setAttribute("x", 189); r.setAttribute("y", 82); r.setAttribute("width", 22); r.setAttribute("height", 24);
+    r.setAttribute("rx", 2); r.setAttribute("transform", `rotate(${i * 36} 200 200)`);
     coils.appendChild(r);
   }
 
-  // --- state ---------------------------------------------------------------------
+  // --- Prism Bloom loader --------------------------------------------------------------
+  // A port of the "Prism Bloom" dot-matrix loader (dotm-square-14) from dotmatrix
+  // (https://dotmatrix.zzzzshawn.cloud, github.com/zzzzshawn/matrix), used here as part of FRIDAY's HUD.
+  const PRISM_MASKS = [
+    "x...x" + ".x.x." + "..o.." + ".x.x." + "x...x",   // diagonal star
+    "..x.." + ".oxo." + "xooox" + ".oxo." + "..x..",   // diamond bloom
+    ".x.x." + "x.o.x" + "..o.." + "x.o.x" + ".x.x.",   // petal ring
+    "x.x.x" + ".o.o." + "x.o.x" + ".o.o." + "x.x.x",   // crossed lattice
+  ];
+  const PRISM_SEQUENCE = [0, 1, 2, 3, 2, 1];
+  const PRISM_OPACITY = { x: 1, o: 0.52, ".": 0.08 };
+  function prismBloom(el, speed = 1.25) {
+    const dots = [];
+    for (let i = 0; i < 25; i++) {
+      const d = document.createElement("span");
+      const row = Math.floor(i / 5), col = i % 5;
+      // one gradient across the whole matrix: each dot shows its own slice of it
+      d.style.backgroundPosition = `calc(-${col} * (var(--dot) + var(--gap))) calc(-${row} * (var(--dot) + var(--gap)))`;
+      el.appendChild(d); dots.push(d);
+    }
+    el.style.setProperty("--span", "calc(5 * var(--dot) + 4 * var(--gap))");
+    let step = 0, timer = null;
+    const paint = () => {
+      const mask = PRISM_MASKS[PRISM_SEQUENCE[step]];
+      dots.forEach((d, i) => {
+        const op = PRISM_OPACITY[mask[i]] ?? 0.08;
+        d.style.opacity = op;
+        d.style.setProperty("--bloom", Math.max(0, (op - 0.6) / 0.4).toFixed(2));  // bloom from opacity 0.6 up
+      });
+    };
+    paint();
+    const stepMs = 1700 / speed / PRISM_SEQUENCE.length;
+    return {
+      start() { if (timer || reducedMotion) return; timer = setInterval(() => { step = (step + 1) % PRISM_SEQUENCE.length; paint(); }, stepMs); },
+      stop() { clearInterval(timer); timer = null; step = 0; paint(); },
+    };
+  }
+  const corePrism = prismBloom($("core-prism"));
+  const bootPrism = prismBloom($("boot-prism"), 1.6);
+
+  // --- state -------------------------------------------------------------------------------
   const STATES = {
-    offline:      ["Offline", "FRIDAY isn't running. Start it with: uv run friday_voice"],
+    offline:      ["Offline", "FRIDAY isn't running. Start her with: uv run friday_voice"],
     booting:      ["Booting", "Loading models…"],
     sleeping:     ["Asleep", "Say “Hey FRIDAY” to wake her."],
     listening:    ["Listening", "Go ahead, I'm listening."],
@@ -255,14 +458,23 @@
     speaking:     ["Speaking", "Say “stop” or “wait” to interrupt."],
     paused:       ["Paused", "Listening is paused from the tray menu."],
   };
+  const WORKING = new Set(["thinking", "transcribing", "booting"]);
   function setState(s) {
     document.body.dataset.state = s;
     const [word, hint] = STATES[s] || [s, ""];
     $("state-word").textContent = word;
     $("state-hint").textContent = (s === "listening" && !wakeWord) ? "Type below, or speak if voice mode is on." : hint;
+    WORKING.has(s) ? corePrism.start() : corePrism.stop();
+    setLink(s !== "offline");
+  }
+  function setLink(on) {
+    online = on;
+    $("link-dot").classList.toggle("on", on);
+    $("sb-link").textContent = on ? "online" : "offline";
+    $("link-tag").textContent = on ? "live" : "offline";
   }
 
-  // --- loudness animation ------------------------------------------------------
+  // --- loudness animation ------------------------------------------------------------------
   let env = [], envFps = 20, envStart = 0, mic = 0, micTarget = 0;
   function frame(now) {
     let level = 0;
@@ -278,26 +490,54 @@
   }
   requestAnimationFrame(frame);
 
-  // --- transcript & activity ------------------------------------------------------
-  const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  let lastFriday = null, lastFridayTs = 0;
+  // --- greeting -------------------------------------------------------------------------------
+  function greet() {
+    const h = new Date().getHours();
+    const line = h >= 22 || h < 4 ? `Up late, ${TITLE}.` : h < 12 ? `Good morning, ${TITLE}.`
+               : h < 17 ? `Good afternoon, ${TITLE}.` : `Good evening, ${TITLE}.`;
+    $("greeting").textContent = line;
+  }
+  function renderBrief() {
+    const box = $("brief"); box.textContent = "";
+    if (!overview) return;
+    const today = new Date().toDateString();
+    const r = overview.reminders.filter((x) => new Date(x.due * 1000).toDateString() === today).length;
+    const t = overview.todos.length;
+    if (!r && !t) { box.textContent = "Nothing scheduled. Your list is clear."; return; }
+    const parts = [];
+    if (r) parts.push(`${r} ${r === 1 ? "reminder" : "reminders"} today`);
+    if (t) parts.push(`${t} open ${t === 1 ? "to-do" : "to-dos"}`);
+    box.append("You have ");
+    parts.forEach((p, i) => {
+      if (i) box.append(" and ");
+      const em = document.createElement("em"); em.textContent = p; box.append(em);
+    });
+    box.append(".");
+  }
+
+  // --- transcript & activity ------------------------------------------------------------------
+  const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  let lastFriday = null, lastFridayTs = 0, actions = 0;
 
   function addMsg(kind, text, ts) {
     $("transcript-empty")?.remove();
     const box = $("transcript");
     if (kind === "friday" && lastFriday && ts - lastFridayTs < 12) {
-      lastFriday.querySelector(".text").textContent += " " + text;   // same reply, keep one bubble
+      lastFriday.querySelector(".text").textContent += " " + text;   // same reply, keep one block
     } else {
       const p = document.createElement("p");
       p.className = `msg ${kind}`;
-      const who = document.createElement("span");
-      who.className = "who";
-      who.textContent = kind === "friday" ? "FRIDAY" : kind === "user" ? "You" : "";
+      if (kind !== "note") {
+        const who = document.createElement("span");
+        who.className = "who";
+        who.textContent = kind === "friday" ? "FRIDAY" : "You";
+        p.appendChild(who);
+      }
       const t = document.createElement("span");
       t.className = "text"; t.textContent = text;
-      if (kind !== "note") p.appendChild(who);
       p.appendChild(t);
       box.appendChild(p);
+      while (box.children.length > 200) box.firstChild.remove();
       lastFriday = kind === "friday" ? p : null;
     }
     if (kind === "friday") lastFridayTs = ts;
@@ -316,6 +556,7 @@
     complete_todo: "Checked off a to-do", look_at_screen: "Looked at your screen",
     search_my_documents: "Searched your documents", morning_briefing: "Prepared your briefing",
   };
+  const REFRESH_AFTER = new Set(["set_reminder", "cancel_reminder", "add_todo", "complete_todo", "remember", "forget"]);
   function addActivity(kind, what, detail, ts) {
     $("activity-empty")?.remove();
     const row = document.createElement("div");
@@ -330,15 +571,114 @@
     box.appendChild(row);
     while (box.children.length > 80) box.firstChild.remove();
     box.scrollTop = box.scrollHeight;
+    actions += 1;
+    $("act-count").textContent = `${actions} ${actions === 1 ? "action" : "actions"}`;
   }
   const argSummary = (args) => Object.values(args || {}).filter((v) => v !== "" && v !== null).map(String).join(", ").slice(0, 140);
 
-  // --- live events ------------------------------------------------------------------
+  // --- side panels (live numbers) ----------------------------------------------------------------
+  function meter(id, pct, hotAt = 85) {
+    const m = $(id), v = Math.max(0, Math.min(100, pct || 0));
+    m.firstElementChild.style.width = v + "%";
+    m.classList.toggle("hot", v >= hotAt);
+  }
+  function whenText(due) {
+    const d = new Date(due * 1000), left = due - Date.now() / 1000;
+    if (left <= 0) return "now";
+    if (left < 3600) {
+      const m = Math.floor(left / 60), s = Math.floor(left % 60);
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+    const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString([], { weekday: "short" })} ${hm}`;
+  }
+  function renderNext() {
+    if (!overview) return;
+    const list = $("reminders"); list.textContent = "";
+    overview.reminders.forEach((r) => {
+      const li = document.createElement("li");
+      const t = document.createElement("time"); t.dataset.due = r.due; t.textContent = whenText(r.due);
+      const body = document.createElement("div");
+      const label = { timer: "Timer", alarm: "Alarm", reminder: "Reminder" }[r.kind] || r.kind;
+      const bare = !r.message || r.message === r.kind;   // e.g. a plain timer has no message of its own
+      body.textContent = bare ? label : r.message;
+      if (!bare) { const k = document.createElement("span"); k.className = "kind"; k.textContent = label; body.appendChild(k); }
+      li.append(t, body); list.appendChild(li);
+    });
+    $("reminders-empty").hidden = overview.reminders.length > 0;
+    const todos = $("todos"); todos.textContent = "";
+    overview.todos.forEach((item) => { const li = document.createElement("li"); li.textContent = item; todos.appendChild(li); });
+    $("todos-empty").hidden = overview.todos.length > 0;
+    $("next-count").textContent = `${overview.reminders.length + overview.todos.length} items`;
+  }
+  function renderVitals() {
+    const s = overview.system;
+    $("v-cpu").textContent = Math.round(s.cpu); meter("m-cpu", s.cpu);
+    $("v-ram").textContent = Math.round(s.ram); meter("m-ram", s.ram);
+    $("v-ram-detail").textContent = `% of ${s.ram_total.toFixed(0)} GB`;
+    const g = s.gpu;
+    $("gpu-block").hidden = $("vram-block").hidden = !g;
+    if (g) {
+      $("gpu-name").textContent = g.name;
+      $("v-gpu").textContent = Math.round(g.load); meter("m-gpu", g.load);
+      $("v-vram").textContent = g.mem_used.toFixed(1); meter("m-vram", (g.mem_used / g.mem_total) * 100, 92);
+      $("v-vram-detail").textContent = `of ${g.mem_total.toFixed(0)} GB`;
+    }
+    const b = s.battery;
+    $("bat-block").hidden = !b;
+    if (b) {
+      $("v-bat").textContent = Math.round(b.percent);
+      $("bat-label").textContent = b.plugged ? "Battery, charging" : "Battery";
+      meter("m-bat", b.percent, 101);
+      $("m-bat").classList.toggle("hot", !b.plugged && b.percent < 20);
+    }
+    $("sb-memories").textContent = overview.memories ?? "--";
+  }
+  function fmtUptime(sec) {
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  // FRIDAY makes a new token each time she starts: an open HUD from an earlier run reloads to get it.
+  function staleToken() {
+    let last = 0;
+    try { last = Number(sessionStorage.getItem("friday-reload") || 0); } catch {}
+    if (Date.now() - last < 15000) return;   // reloaded moments ago: don't loop
+    try { sessionStorage.setItem("friday-reload", String(Date.now())); } catch {}
+    location.reload();
+  }
+  let uptimeBase = null;
+  async function refresh() {
+    try {
+      const r = await fetch("/api/overview", { headers: { "X-Friday-Token": TOKEN }, cache: "no-store" });
+      if (r.status === 403) { staleToken(); return; }
+      if (!r.ok) return;
+      overview = await r.json();
+      uptimeBase = { sec: overview.uptime, at: performance.now() };
+      renderVitals(); renderNext(); renderBrief();
+    } catch {}
+  }
+  let refreshSoon = null;
+  const refreshAfterTool = () => { clearTimeout(refreshSoon); refreshSoon = setTimeout(refresh, 600); };
+  setInterval(() => { if (!document.hidden && online) refresh(); }, 4000);
+
+  // --- status ---------------------------------------------------------------------------------------
+  async function loadStatus() {
+    const r = await fetch("/api/status", { cache: "no-store" });
+    status = await r.json();
+    wakeWord = status.wake_word;
+    $("spec-llm").textContent = status.model;
+    $("spec-stt").textContent = status.stt || "typing only";
+    $("spec-tts").textContent = status.tts;
+    $("spec-vision").textContent = status.vision;
+    $("sb-wake").textContent = status.wake_word ? "on" : "off";
+    $("sb-lang").textContent = status.language;
+    return status;
+  }
+
+  // --- live events ------------------------------------------------------------------------------------
   function connect() {
     const es = new EventSource("/api/events");
-    es.onopen = () => fetch("/api/status").then((r) => r.json()).then((s) => {
-      $("model").textContent = s.model; $("lang").textContent = s.language; wakeWord = s.wake_word;
-    }).catch(() => {});
+    es.onopen = () => { setLink(true); loadStatus().catch(() => {}); refresh(); };
     es.onmessage = (m) => {
       const e = JSON.parse(m.data);
       switch (e.type) {
@@ -346,24 +686,74 @@
         case "user": addMsg("user", e.text, e.ts); break;
         case "friday": addMsg("friday", e.text, e.ts); break;
         case "info": addMsg("note", e.text, e.ts); break;
-        case "tool": addActivity("tool", TOOL_NAMES[e.name] || e.name, argSummary(e.args), e.ts); break;
-        case "reminder": addActivity("reminder", e.kind === "timer" ? "Timer finished" : "Reminder", e.text, e.ts); break;
+        case "tool":
+          addActivity("tool", TOOL_NAMES[e.name] || e.name, argSummary(e.args), e.ts);
+          if (REFRESH_AFTER.has(e.name)) refreshAfterTool();
+          break;
+        case "reminder":
+          addActivity("reminder", e.kind === "timer" ? "Timer finished" : "Reminder", e.text, e.ts);
+          refreshAfterTool();
+          break;
         case "audio": env = e.env; envFps = e.fps; envStart = performance.now(); break;
         case "mic": micTarget = Math.max(micTarget, Math.min(1, e.level * 12)); break;
       }
     };
     es.onerror = () => setState("offline");   // EventSource reconnects by itself
   }
-  connect();
 
-  // --- commands -----------------------------------------------------------------------
+  // --- boot log (once) ---------------------------------------------------------------------------------
+  async function boot() {
+    const log = $("boot-log"), box = $("boot");
+    const finish = () => { box.classList.add("done"); bootPrism.stop(); setTimeout(() => box.remove(), 600); };
+    box.addEventListener("click", finish);
+    addEventListener("keydown", function skip(ev) { if (ev.key === "Escape") { finish(); removeEventListener("keydown", skip); } });
+    bootPrism.start();
+    const pause = (ms) => new Promise((r) => setTimeout(r, reducedMotion ? 0 : ms));
+    const line = async (label, value, ok = true) => {
+      const row = document.createElement("div");
+      const dots = ".".repeat(Math.max(2, 22 - label.length));
+      row.append(`> ${label} ${dots} `);
+      const v = document.createElement("span"); v.className = ok ? "ok" : "bad"; v.textContent = value;
+      row.appendChild(v); log.appendChild(row);
+      await pause(140);
+    };
+    const title = document.createElement("div"); title.className = "title"; title.textContent = "F.R.I.D.A.Y.";
+    log.appendChild(title);
+    await pause(250);
+    let s = null;
+    try { s = await loadStatus(); } catch {}
+    if (!s) {
+      await line("link hud", "no signal", false);
+      const hint = document.createElement("div"); hint.textContent = "Start her with: uv run friday_voice";
+      log.appendChild(hint);
+      await pause(1600); finish(); return;
+    }
+    await line("link hud", "ok");
+    await line(`brain ${s.model}`, "ok");
+    await line(`ears ${s.stt || "typing only"}`, "ok");
+    await line(`voice ${s.tts === "Off" ? "muted" : s.tts}`, s.tts === "Off" ? "off" : "ok", s.tts !== "Off");
+    await line(`eyes ${s.vision}`, "ok");
+    // while FRIDAY is still loading models the server answers slowly: don't hold the boot log for it
+    await Promise.race([refresh(), pause(800)]);
+    if (overview && overview.memories != null) {
+      await line(`memory ${overview.memories} ${overview.memories === 1 ? "fact" : "facts"}`, "ok");
+    }
+    await line("all systems", "online");
+    await pause(500); finish();
+  }
+
+  // --- commands --------------------------------------------------------------------------------------------
   async function send(text) {
-    const r = await fetch("/api/say", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Friday-Token": TOKEN },
-      body: JSON.stringify({ text }),
-    });
-    if (!r.ok) addMsg("note", "Couldn't reach FRIDAY. Is she still running?", Date.now() / 1000);
+    try {
+      const r = await fetch("/api/say", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Friday-Token": TOKEN },
+        body: JSON.stringify({ text }),
+      });
+      if (r.ok) return;
+      if (r.status === 403) { addMsg("note", "FRIDAY restarted. Reloading the HUD; send that again.", Date.now() / 1000); staleToken(); return; }
+    } catch {}
+    addMsg("note", "Couldn't reach FRIDAY. Is she still running?", Date.now() / 1000);
   }
   $("cmd").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -374,7 +764,18 @@
   });
   $("stop").addEventListener("click", () => send("stop"));
 
-  setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }, 1000);
+  // --- clocks ------------------------------------------------------------------------------------------------
+  function tick() {
+    const now = new Date();
+    $("clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    $("date").textContent = now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    if (uptimeBase && online) $("sb-uptime").textContent = fmtUptime(uptimeBase.sec + (performance.now() - uptimeBase.at) / 1000);
+    document.querySelectorAll("#reminders time").forEach((t) => { t.textContent = whenText(Number(t.dataset.due)); });
+    if (now.getSeconds() === 0) greet();
+  }
+  greet(); tick(); setInterval(tick, 1000);
+  connect();
+  boot();
 })();
 </script>
 </body>

@@ -28,7 +28,7 @@ A Tony Stark-inspired voice assistant. No API keys, no cloud bills and no LiveKi
 | **Chat with your files** — PDFs, Word, text and code in `Documents\FRIDAY` | *"What does my rental agreement say about the deposit?"* |
 | **Morning briefing** — time, weather, headlines, reminders, to-dos and system health | *"Good morning, Friday"* |
 | **Hindi / Hinglish** (`FRIDAY_LANGUAGE=multi`) | *"Kal subah 7 baje mujhe utha dena"*, *"मुंबई में आज मौसम कैसा है?"* |
-| **HUD dashboard** with a live arc reactor, transcript and tool activity | opens at `http://127.0.0.1:7777/` |
+| **HUD dashboard**: arc reactor, live system vitals, reminders and to-dos, transcript and tool activity | opens at `http://127.0.0.1:7777/` |
 | **GPU speech recognition** on NVIDIA cards (e.g. RTX 3050) | automatic |
 | **Starts with Windows**, living in the system tray | `uv run friday_voice --install-startup` |
 
@@ -110,7 +110,7 @@ The first run downloads the Whisper model and the Kokoro voice (~250–600 MB) i
 
 **Talking to her:** *"Hey FRIDAY"* wakes her. For `AWAKE_SECONDS` (20) after she answers, follow-ups work without her name. *"Go to sleep"* or *"That's all"* puts her back to sleep. *"Goodbye"* shuts her down; in tray mode it only puts her to sleep, so use the tray menu's **Quit FRIDAY** to exit.
 
-**The HUD** shows her state on the arc reactor (listening, thinking, speaking), the conversation, and every tool she uses. You can type to her there and press **Stop** to cut her off. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
+**The HUD** shows her state on the arc reactor, with a dot-matrix bloom in the core while she thinks. Around it: CPU, memory, GPU and battery; upcoming reminders (timers count down) and your to-do list; the conversation; and every tool she uses. You can type to her there, press **Stop** to cut her off, and switch between the Cyan, Ember and Ice colour themes. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
 
 ---
 
@@ -184,7 +184,7 @@ Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models l
     ├── startup.py         # start at login (Windows / macOS / Linux)
     ├── server.py          # builds the FastMCP server with all tools (uv run friday)
     ├── config.py          # all settings, from .env
-    ├── hud/               # HUD web server + single-page dashboard
+    ├── hud/               # HUD web server + single-page dashboard (fonts bundled for offline use)
     ├── voice/
     │   ├── audio.py       # mic capture + voice activity detection
     │   ├── stt.py         # faster-whisper (CUDA when available)
@@ -219,3 +219,8 @@ Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models l
 - **"FRIDAY is already running"**: only one copy can run at a time. Quit the one in the tray first.
 - **Kokoro fails to download or load**: she falls back to the Windows voice automatically. You can also set `TTS_ENGINE=system`.
 - **Slow replies**: use a smaller model (see *Picking a model*).
+
+## Credits
+
+- HUD fonts: [VT323](https://fonts.google.com/specimen/VT323) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the SIL Open Font License (see `friday/hud/static/fonts/`).
+- The "thinking" animation is the Prism Bloom loader from [dotmatrix](https://dotmatrix.zzzzshawn.cloud) by zzzzshawn, ported to plain JavaScript and used here as part of FRIDAY's HUD.
