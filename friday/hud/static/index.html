@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F.R.I.D.A.Y.</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23061019' stroke='%23FFB547' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23FFE2A8'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --void: #061019;
+    --void-2: #0b1c2a;
+    --amber: #ffb547;
+    --ember: #ff7a1a;
+    --cyan: #7fe7ff;
+    --ink: #cfe3ee;
+    --ink-dim: #7d97a8;
+    --alert: #ff5a5a;
+    --line: rgba(255, 181, 71, 0.22);
+    --glow: var(--amber);
+    --level: 0;      /* speaking loudness 0..1 */
+    --mic: 0;        /* mic loudness 0..1 */
+    font-family: "Bahnschrift", "DIN Alternate", "DIN Next", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background:
+      radial-gradient(ellipse 60% 55% at 50% 42%, rgba(255, 140, 40, 0.10), transparent 70%),
+      radial-gradient(ellipse at 50% 120%, #0e2a3d 0%, var(--void) 60%);
+    background-color: var(--void);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  /* faint scanlines: the one texture on the page */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.018) 0 1px, transparent 1px 3px);
+  }
+
+  header {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 18px 28px 0;
+  }
+  .wordmark {
+    font-size: 15px; letter-spacing: 0.32em; font-weight: 600; color: var(--amber);
+    font-stretch: condensed;
+  }
+  .wordmark small { letter-spacing: 0.08em; color: var(--ink-dim); font-weight: 400; margin-left: 10px; }
+  .meta { display: flex; gap: 22px; font-size: 13px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+  .meta b { color: var(--ink); font-weight: 500; }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) minmax(340px, 520px) minmax(220px, 0.8fr);
+    gap: 28px;
+    padding: 10px 28px;
+    min-height: 0;
+  }
+
+  /* --- Reactor ------------------------------------------------------------ */
+  .core-col { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+  .reactor { width: min(100%, 52vh); aspect-ratio: 1; position: relative; }
+  .reactor svg { width: 100%; height: 100%; overflow: visible; }
+  .ring-ticks { transform-origin: 200px 200px; animation: spin 60s linear infinite; }
+  .ring-seg   { transform-origin: 200px 200px; animation: spin 24s linear infinite reverse; }
+  .coils      { transform-origin: 200px 200px; }
+  .mic-ring   { stroke: var(--cyan); opacity: calc(0.12 + var(--mic) * 0.88); stroke-width: calc(1.5px + var(--mic) * 7px); transition: opacity .08s, stroke-width .08s; }
+  .core       { transform-origin: 200px 200px; transform: scale(calc(0.86 + var(--level) * 0.42)); }
+  .core-glow  { opacity: calc(0.35 + var(--level) * 0.65); }
+  .halo       { filter: blur(18px); opacity: calc(0.18 + var(--level) * 0.5); }
+
+  [data-state="thinking"] .ring-seg,
+  [data-state="transcribing"] .ring-seg { animation-duration: 2.4s; }
+  [data-state="thinking"] { --glow: var(--ember); }
+  [data-state="sleeping"] .reactor,
+  [data-state="paused"] .reactor { filter: saturate(0.35) brightness(0.62); }
+  [data-state="sleeping"] .core { animation: breathe 5s ease-in-out infinite; }
+  [data-state="offline"] .reactor { filter: grayscale(1) brightness(0.4); }
+  [data-state="offline"] .ring-ticks, [data-state="offline"] .ring-seg { animation-play-state: paused; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes breathe { 50% { transform: scale(0.8); } }
+
+  .status { text-align: center; margin-top: 6px; }
+  .status h1 {
+    margin: 0; font-size: clamp(34px, 5.4vw, 64px); line-height: 1; font-weight: 300;
+    font-stretch: condensed; letter-spacing: 0.02em; color: var(--glow);
+    text-shadow: 0 0 24px color-mix(in srgb, var(--glow) 45%, transparent);
+  }
+  .status p { margin: 8px 0 0; color: var(--ink-dim); font-size: 15px; min-height: 1.3em; }
+  .stop {
+    margin-top: 14px; visibility: hidden;
+    background: transparent; color: var(--amber); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 20px; font: inherit; font-size: 14px; cursor: pointer;
+  }
+  [data-state="speaking"] .stop, [data-state="thinking"] .stop { visibility: visible; }
+  .stop:hover { border-color: var(--amber); }
+
+  /* --- Panels -------------------------------------------------------------- */
+  .panel { min-height: 0; display: flex; flex-direction: column; }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--ink-dim);
+    letter-spacing: 0.06em; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  }
+  .scroll { overflow-y: auto; min-height: 0; flex: 1; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .transcript { mask-image: linear-gradient(to bottom, transparent 0, #000 40px); padding-top: 30px; }
+
+  .msg { margin: 0 0 14px; max-width: 62ch; line-height: 1.45; font-size: 16px; }
+  .msg .who { display: block; font-size: 12px; letter-spacing: 0.08em; margin-bottom: 2px; }
+  .msg.friday .who { color: var(--amber); }
+  .msg.user .who { color: var(--cyan); }
+  .msg.user { color: #e9f8ff; }
+  .msg.note { color: var(--ink-dim); font-size: 13px; font-style: italic; }
+
+  .act { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 14px; }
+  .act time { color: var(--ink-dim); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 2px; }
+  .act .what { color: var(--ink); }
+  .act .detail { display: block; color: var(--ink-dim); font-size: 12px; overflow-wrap: anywhere; margin-top: 2px; }
+  .act.reminder .what { color: var(--ember); }
+  .empty { color: var(--ink-dim); font-size: 14px; line-height: 1.5; }
+
+  /* --- Command bar ------------------------------------------------------------ */
+  form { display: flex; gap: 12px; padding: 14px 28px 22px; max-width: 980px; width: 100%; margin: 0 auto; }
+  input {
+    flex: 1; background: rgba(11, 28, 42, 0.75); color: var(--ink); font: inherit; font-size: 16px;
+    border: 1px solid var(--line); border-radius: 10px; padding: 13px 16px;
+  }
+  input::placeholder { color: var(--ink-dim); }
+  button.send {
+    background: var(--amber); color: #1b0f00; border: 0; border-radius: 10px; padding: 0 26px;
+    font: inherit; font-weight: 600; font-size: 15px; cursor: pointer;
+  }
+  button.send:disabled { opacity: 0.5; cursor: default; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  @media (max-width: 960px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    .core-col { order: -1; }
+    .reactor { width: min(78vw, 360px); }
+    .panel { max-height: 40vh; }
+    header { padding: 14px 16px 0; } main { padding: 8px 16px; } form { padding: 12px 16px 18px; }
+    .meta .optional { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ring-ticks, .ring-seg, [data-state="sleeping"] .core { animation: none !important; }
+    .mic-ring { transition: none; }
+  }
+</style>
+</head>
+<body data-state="offline">
+<header>
+  <div class="wordmark">F.R.I.D.A.Y.<small>local edition</small></div>
+  <div class="meta">
+    <span class="optional">Model <b id="model">—</b></span>
+    <span class="optional">Language <b id="lang">—</b></span>
+    <b id="clock">--:--</b>
+  </div>
+</header>
+
+<main>
+  <section class="panel" aria-label="Conversation">
+    <h2>Conversation</h2>
+    <div class="scroll transcript" id="transcript" aria-live="polite">
+      <p class="empty" id="transcript-empty">What you say and what FRIDAY answers shows up here.</p>
+    </div>
+  </section>
+
+  <section class="core-col" aria-label="FRIDAY status">
+    <div class="reactor" aria-hidden="true">
+      <svg viewBox="0 0 400 400">
+        <defs>
+          <radialGradient id="coreGrad">
+            <stop offset="0" stop-color="#fff6e3"/>
+            <stop offset="0.45" stop-color="#ffd590"/>
+            <stop offset="1" stop-color="var(--glow)" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle class="halo" cx="200" cy="200" r="120" fill="var(--glow)"/>
+        <g class="ring-ticks" stroke="var(--amber)" stroke-opacity="0.55">
+          <!-- 72 ticks drawn by script -->
+        </g>
+        <circle class="ring-seg" cx="200" cy="200" r="158" fill="none" stroke="var(--glow)" stroke-width="5"
+                stroke-dasharray="58 24" stroke-opacity="0.85"/>
+        <circle class="mic-ring" cx="200" cy="200" r="136" fill="none"/>
+        <circle cx="200" cy="200" r="118" fill="none" stroke="var(--amber)" stroke-opacity="0.35" stroke-width="1.5"/>
+        <g class="coils" fill="none" stroke="var(--glow)" stroke-width="3" stroke-opacity="0.9"></g>
+        <circle cx="200" cy="200" r="64" fill="rgba(6,16,25,0.85)" stroke="var(--amber)" stroke-opacity="0.6" stroke-width="2"/>
+        <g class="core">
+          <circle class="core-glow" cx="200" cy="200" r="58" fill="url(#coreGrad)"/>
+          <circle cx="200" cy="200" r="22" fill="#fff3da"/>
+        </g>
+      </svg>
+    </div>
+    <div class="status">
+      <h1 id="state-word">Connecting</h1>
+      <p id="state-hint">Waiting for FRIDAY to come online.</p>
+      <button class="stop" id="stop" type="button">Stop</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Activity">
+    <h2>Activity</h2>
+    <div class="scroll" id="activity">
+      <p class="empty" id="activity-empty">Tools FRIDAY uses and reminders she gives appear here.</p>
+    </div>
+  </section>
+</main>
+
+<form id="cmd" autocomplete="off">
+  <label for="cmd-input" class="visually-hidden" style="position:absolute;left:-9999px">Command</label>
+  <input id="cmd-input" placeholder="Type to FRIDAY, or just say “Hey FRIDAY”" maxlength="2000">
+  <button class="send" type="submit" id="send">Send</button>
+</form>
+
+<script>
+(() => {
+  const TOKEN = "__FRIDAY_TOKEN__";
+  const TITLE = "__FRIDAY_TITLE__";
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  let wakeWord = true;
+
+  // --- reactor geometry ------------------------------------------------------
+  const ns = "http://www.w3.org/2000/svg";
+  const ticks = document.querySelector(".ring-ticks");
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2, long = i % 6 === 0;
+    const r1 = 176, r2 = long ? 190 : 183;
+    const l = document.createElementNS(ns, "line");
+    l.setAttribute("x1", 200 + r1 * Math.cos(a)); l.setAttribute("y1", 200 + r1 * Math.sin(a));
+    l.setAttribute("x2", 200 + r2 * Math.cos(a)); l.setAttribute("y2", 200 + r2 * Math.sin(a));
+    l.setAttribute("stroke-width", long ? 2.4 : 1.2);
+    ticks.appendChild(l);
+  }
+  const coils = document.querySelector(".coils");
+  for (let i = 0; i < 10; i++) {
+    const r = document.createElementNS(ns, "rect");
+    r.setAttribute("x", 188); r.setAttribute("y", 88); r.setAttribute("width", 24); r.setAttribute("height", 26);
+    r.setAttribute("rx", 3); r.setAttribute("transform", `rotate(${i * 36} 200 200)`);
+    coils.appendChild(r);
+  }
+
+  // --- state ---------------------------------------------------------------------
+  const STATES = {
+    offline:      ["Offline", "FRIDAY isn't running. Start it with: uv run friday_voice"],
+    booting:      ["Booting", "Loading models…"],
+    sleeping:     ["Asleep", "Say “Hey FRIDAY” to wake her."],
+    listening:    ["Listening", "Go ahead, I'm listening."],
+    transcribing: ["Hearing you", "Turning your words into text…"],
+    thinking:     ["Thinking", "Working on it…"],
+    speaking:     ["Speaking", "Say “stop” or “wait” to interrupt."],
+    paused:       ["Paused", "Listening is paused from the tray menu."],
+  };
+  function setState(s) {
+    document.body.dataset.state = s;
+    const [word, hint] = STATES[s] || [s, ""];
+    $("state-word").textContent = word;
+    $("state-hint").textContent = (s === "listening" && !wakeWord) ? "Type below, or speak if voice mode is on." : hint;
+  }
+
+  // --- loudness animation ------------------------------------------------------
+  let env = [], envFps = 20, envStart = 0, mic = 0, micTarget = 0;
+  function frame(now) {
+    let level = 0;
+    if (env.length) {
+      const i = Math.floor(((now - envStart) / 1000) * envFps);
+      if (i < env.length) level = Math.min(1, env[i] * 5);
+      else env = [];
+    }
+    mic += (micTarget - mic) * 0.25; micTarget *= 0.92;
+    root.style.setProperty("--level", level.toFixed(3));
+    root.style.setProperty("--mic", mic.toFixed(3));
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // --- transcript & activity ------------------------------------------------------
+  const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  let lastFriday = null, lastFridayTs = 0;
+
+  function addMsg(kind, text, ts) {
+    $("transcript-empty")?.remove();
+    const box = $("transcript");
+    if (kind === "friday" && lastFriday && ts - lastFridayTs < 12) {
+      lastFriday.querySelector(".text").textContent += " " + text;   // same reply, keep one bubble
+    } else {
+      const p = document.createElement("p");
+      p.className = `msg ${kind}`;
+      const who = document.createElement("span");
+      who.className = "who";
+      who.textContent = kind === "friday" ? "FRIDAY" : kind === "user" ? "You" : "";
+      const t = document.createElement("span");
+      t.className = "text"; t.textContent = text;
+      if (kind !== "note") p.appendChild(who);
+      p.appendChild(t);
+      box.appendChild(p);
+      lastFriday = kind === "friday" ? p : null;
+    }
+    if (kind === "friday") lastFridayTs = ts;
+    box.scrollTop = box.scrollHeight;
+  }
+
+  const TOOL_NAMES = {
+    get_world_news: "Checked world news", get_world_finance_news: "Checked market news", search_web: "Searched the web",
+    fetch_url: "Read a web page", get_weather: "Checked the weather", open_website: "Opened a website",
+    open_world_monitor: "Opened the monitor", get_current_time: "Checked the time", get_system_status: "Ran diagnostics",
+    open_app: "Opened an app", volume_control: "Changed the volume", media_control: "Controlled media",
+    lock_screen: "Locked the screen", take_screenshot: "Took a screenshot", remember: "Saved to memory",
+    recall: "Searched memory", forget: "Removed a memory", set_reminder: "Set a reminder",
+    list_reminders: "Checked reminders", cancel_reminder: "Cancelled a reminder", add_note: "Wrote a note",
+    read_notes: "Read your notes", add_todo: "Added a to-do", list_todos: "Read your to-dos",
+    complete_todo: "Checked off a to-do", look_at_screen: "Looked at your screen",
+    search_my_documents: "Searched your documents", morning_briefing: "Prepared your briefing",
+  };
+  function addActivity(kind, what, detail, ts) {
+    $("activity-empty")?.remove();
+    const row = document.createElement("div");
+    row.className = `act ${kind}`;
+    const t = document.createElement("time"); t.textContent = clock(ts);
+    const body = document.createElement("div");
+    const w = document.createElement("span"); w.className = "what"; w.textContent = what;
+    body.appendChild(w);
+    if (detail) { const d = document.createElement("span"); d.className = "detail"; d.textContent = detail; body.appendChild(d); }
+    row.append(t, body);
+    const box = $("activity");
+    box.appendChild(row);
+    while (box.children.length > 80) box.firstChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+  const argSummary = (args) => Object.values(args || {}).filter((v) => v !== "" && v !== null).map(String).join(", ").slice(0, 140);
+
+  // --- live events ------------------------------------------------------------------
+  function connect() {
+    const es = new EventSource("/api/events");
+    es.onopen = () => fetch("/api/status").then((r) => r.json()).then((s) => {
+      $("model").textContent = s.model; $("lang").textContent = s.language; wakeWord = s.wake_word;
+    }).catch(() => {});
+    es.onmessage = (m) => {
+      const e = JSON.parse(m.data);
+      switch (e.type) {
+        case "state": setState(e.state); break;
+        case "user": addMsg("user", e.text, e.ts); break;
+        case "friday": addMsg("friday", e.text, e.ts); break;
+        case "info": addMsg("note", e.text, e.ts); break;
+        case "tool": addActivity("tool", TOOL_NAMES[e.name] || e.name, argSummary(e.args), e.ts); break;
+        case "reminder": addActivity("reminder", e.kind === "timer" ? "Timer finished" : "Reminder", e.text, e.ts); break;
+        case "audio": env = e.env; envFps = e.fps; envStart = performance.now(); break;
+        case "mic": micTarget = Math.max(micTarget, Math.min(1, e.level * 12)); break;
+      }
+    };
+    es.onerror = () => setState("offline");   // EventSource reconnects by itself
+  }
+  connect();
+
+  // --- commands -----------------------------------------------------------------------
+  async function send(text) {
+    const r = await fetch("/api/say", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Friday-Token": TOKEN },
+      body: JSON.stringify({ text }),
+    });
+    if (!r.ok) addMsg("note", "Couldn't reach FRIDAY. Is she still running?", Date.now() / 1000);
+  }
+  $("cmd").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const input = $("cmd-input"), text = input.value.trim();
+    if (!text) return;
+    input.value = ""; $("send").disabled = true;
+    try { await send(text); } finally { $("send").disabled = false; input.focus(); }
+  });
+  $("stop").addEventListener("click", () => send("stop"));
+
+  setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }, 1000);
+})();
+</script>
+</body>
+</html>

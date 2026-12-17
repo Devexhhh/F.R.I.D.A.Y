@@ -180,3 +180,6 @@ models/
 # Backups of old/cloud credentials
 .env.*
 !.env.example
+
+# FRIDAY data (memory, reminders, notes, logs)
+data/

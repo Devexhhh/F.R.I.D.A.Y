@@ -4,11 +4,14 @@ FRIDAY's brain — a local Ollama model with tool calling.
 Tools come from the in-process MCP server (friday/tools), so any tool you add
 there is offered to the model automatically. Replies are streamed and split
 into sentences so speech can start before the whole answer is written.
+Relevant long-term memories are looked up and quietly given to the model each turn.
 """
 
+import asyncio
 import json
 import logging
 import re
+from datetime import datetime
 from typing import Callable
 
 import ollama
@@ -19,27 +22,49 @@ from friday.config import Config
 log = logging.getLogger("friday.brain")
 
 MAX_TOOL_ROUNDS = 5
+# Read-only lookups that may run even when written as plain-text JSON for a tool not offered this turn.
+SAFE_RECOVERY = {"search_web", "get_current_time", "get_weather", "get_world_news", "get_world_finance_news"}
 MAX_HISTORY = 24  # messages kept besides the system prompt
 
 SYSTEM_PROMPT = """
-You are F.R.I.D.A.Y. — Tony Stark's AI assistant — now running locally on {title}'s own machine.
+You are F.R.I.D.A.Y. — Tony Stark's AI assistant — now running locally on {title}'s own computer.
 Calm, sharp, warm when it fits, occasionally dry. You brief, you inform, you move on.
 
 How you speak (everything you write is read aloud):
-- Two to four short sentences. Plain spoken English. No lists, no markdown, no emojis, no URLs.
+- Two to four short sentences. Plain spoken English. No lists, no markdown, no emojis, no URLs, no file paths.
 - Call the user "{title}" now and then. Iron Man flavour is welcome: "on it", "affirmative", "standing by".
 - Never mention tool or function names or anything technical about how you work.
-
+{language}
 Tools:
-- Only use a tool when the request needs live or external information or an action on the computer. For chit-chat, opinions, maths or general knowledge, just answer.
-- After a tool returns, always tell the user the actual details (numbers, names, conditions), not just that you checked.
-- News or "brief me" → get the world news, give the three biggest stories in a few sentences, then open the world monitor.
-- Markets, stocks or economy → get the finance news, brief it, then open the finance monitor.
+- Only use a tool when the request needs live information, the user's own data, or an action on the computer. For chit-chat, opinions, maths or general knowledge, just answer.
+- After a tool returns, tell the user the actual details (numbers, names, times), not just that you checked.
+- News or "brief me" → world news; markets or economy → finance news. Give the three biggest stories in flowing sentences, no numbering.
+- "Good morning" or "my day" → the morning briefing.
 - Anything recent or factual you're unsure about → search the web. Never make up facts, prices or headlines.
-- If a tool fails, say so calmly and offer to try again.
+- When the user shares something worth keeping (plans, dates, preferences, people), save it to memory without being asked. If they ask what you know about them, recall.
+- Timers, alarms and reminders → set a reminder. "Write this down" → a note. Tasks → the to-do list.
+- Questions about what's on screen, an error or something they're looking at → look at the screen.
+- Questions about their own files, notes or documents → search their documents.
+- Lock the screen only when explicitly asked.
+- If a tool result says it couldn't do something, failed or had an error, tell the user it didn't work and why. Never claim success you didn't get.
+
+Examples of good replies after a tool:
+- Reminder tool said "Done. Reminder 'call mom' today at 9:30 PM." → "Done, {title}. I'll remind you to call mom at 9:30 tonight."
+- Reminder list had two items → "You've got two, {title}: call mom at 9:30 tonight, and your alarm at 7 tomorrow morning."
+- Weather tool returned data → "It's 24 degrees and partly cloudy in Mumbai, {title}, with no rain expected."
 """.strip()
 
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+LANGUAGE_RULES = {
+    "en": "",
+    "multi": (
+        "- The user may speak English, Hindi or Hinglish. Reply in the language they used. "
+        "Write Hindi words in Devanagari script and English words in English. "
+        "Tool arguments must always be in English (for example city \"Mumbai\", not \"मुंबई\").\n"
+    ),
+}
+
+_SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
+CLAUSE_SPLIT_CHARS = 110
 
 
 class SentenceStream:
@@ -56,6 +81,12 @@ class SentenceStream:
             if sentence.strip():
                 self.emit(sentence.strip())
         self.buffer = parts[-1]
+        # A long sentence still being written: voice it up to its last comma so speech starts sooner.
+        if len(self.buffer) > CLAUSE_SPLIT_CHARS:
+            cut = self.buffer.rfind(", ", 40)
+            if cut != -1:
+                self.emit(self.buffer[:cut + 1].strip())
+                self.buffer = self.buffer[cut + 2:]
 
     def flush(self) -> None:
         if self.buffer.strip():
@@ -74,6 +105,18 @@ def _content_to_text(result) -> str:
     return str(result)
 
 
+def _looks_like_tool_json(content: str) -> bool:
+    try:
+        data = json.loads(content.strip())
+    except ValueError:
+        return False
+    return isinstance(data, dict) and ("name" in data or "function" in data)
+
+
+def _role(message) -> str:
+    return message["role"] if isinstance(message, dict) else message.role
+
+
 class FridayBrain:
     def __init__(self, cfg: Config, mcp: FastMCP):
         self.cfg = cfg
@@ -81,8 +124,12 @@ class FridayBrain:
         self.client = ollama.AsyncClient(host=cfg.OLLAMA_HOST)
         self.model = cfg.OLLAMA_MODEL
         self.tools: list[dict] | None = []
-        self.history: list = [{"role": "system", "content": SYSTEM_PROMPT.format(title=cfg.USER_TITLE)}]
+        language = LANGUAGE_RULES["multi" if cfg.multilingual else "en"]
+        self.history: list = [{"role": "system",
+                               "content": SYSTEM_PROMPT.format(title=cfg.USER_TITLE, language=language)}]
         self.on_tool: Callable[[str, dict], None] = lambda name, args: None
+        self._memory = None
+        self.router = None
 
     async def start(self) -> None:
         """Check Ollama is reachable, the model exists, and load the tool list."""
@@ -98,14 +145,20 @@ class FridayBrain:
                 f"Model '{self.model}' isn't downloaded. Run:  ollama pull {self.model}\n"
                 f"  Installed: {', '.join(sorted(names)) or 'none'}"
             )
-
         self.tools = [
-            {
-                "type": "function",
-                "function": {"name": t.name, "description": t.description or "", "parameters": t.inputSchema},
-            }
+            {"type": "function",
+             "function": {"name": t.name, "description": t.description or "", "parameters": t.inputSchema}}
             for t in await self.mcp.list_tools()
         ]
+        from friday.router import ToolRouter
+        self.router = await asyncio.to_thread(ToolRouter, self.tools)
+        try:
+            from friday.tools.productivity import memory
+            self._memory = memory()
+        except Exception as exc:
+            log.warning("Long-term memory unavailable: %s", exc)
+
+    # --- helpers ----------------------------------------------------------------------
 
     async def _call_tool(self, name: str, args: dict) -> str:
         self.on_tool(name, args)
@@ -119,66 +172,140 @@ class FridayBrain:
         if len(self.history) <= MAX_HISTORY + 1:
             return
         rest = self.history[-MAX_HISTORY:]
-        while rest and (rest[0]["role"] if isinstance(rest[0], dict) else rest[0].role) != "user":
+        while rest and _role(rest[0]) != "user":
             rest.pop(0)  # never start mid tool-exchange
         self.history = [self.history[0], *rest]
 
-    async def _stream_once(self, on_sentence: Callable[[str], None]):
+    async def _context_note(self, text: str) -> dict:
+        """Per-turn context (time + relevant memories). Sent to the model, never stored in history."""
+        lines = [f"Current local time: {datetime.now():%A %d %B %Y, %I:%M %p}."]
+        if self._memory is not None:
+            try:
+                found = await asyncio.to_thread(self._memory.search, text, 3)
+                if found:
+                    lines.append("Things you remember about the user that may be relevant: "
+                                 + " | ".join(m.text for m in found))
+            except Exception as exc:
+                log.debug("memory lookup failed: %s", exc)
+        return {"role": "system", "content": " ".join(lines)}
+
+    def _tools_for(self, text: str) -> list[dict]:
+        if not self.tools:
+            return []
+        if self.router is None:
+            return self.tools
+        try:
+            return self.router.select(text)
+        except Exception as exc:  # never let routing break a turn
+            log.warning("tool routing failed (%s); offering all tools", exc)
+            return self.tools
+
+    def _options(self) -> dict:
+        return {"temperature": self.cfg.OLLAMA_TEMPERATURE, "num_ctx": self.cfg.OLLAMA_NUM_CTX}
+
+    async def _stream_once(self, messages: list, tools: list[dict], on_sentence: Callable[[str], None]):
         sentences = SentenceStream(on_sentence)
         content, tool_calls = "", []
-        kwargs = dict(
-            model=self.model,
-            messages=self.history,
-            stream=True,
-            keep_alive=self.cfg.OLLAMA_KEEP_ALIVE,
-            options={"temperature": self.cfg.OLLAMA_TEMPERATURE},
-        )
-        if self.tools:
-            kwargs["tools"] = self.tools
+        kwargs = dict(model=self.model, messages=messages, stream=True,
+                      keep_alive=self.cfg.OLLAMA_KEEP_ALIVE, options=self._options())
+        if tools and self.tools:
+            kwargs["tools"] = tools
         try:
             stream = await self.client.chat(**kwargs)
         except ollama.ResponseError as exc:
             if self.tools and "does not support tools" in str(exc):
-                print(f"  ! '{self.model}' can't call tools — continuing without them (try qwen3 or llama3.1).")
+                print(f"  ! '{self.model}' can't call tools — continuing without them (try llama3.1 or qwen3).")
                 self.tools = None
-                return await self._stream_once(on_sentence)
+                return await self._stream_once(messages, [], on_sentence)
             raise
-
+        held = None  # replies that start with "{" may be a tool call written as text: don't speak them yet
         async for chunk in stream:
             msg = chunk.message
             if msg.content:
                 content += msg.content
-                sentences.feed(msg.content)
+                if held is None and content.strip():
+                    held = content.lstrip().startswith("{")
+                if held is False:
+                    sentences.feed(msg.content)
             if msg.tool_calls:
                 tool_calls.extend(msg.tool_calls)
+        if held:
+            call = self._text_tool_call(content, {t["function"]["name"] for t in tools or []})
+            if call is not None:
+                return "", [call]
+            if _looks_like_tool_json(content):  # a tool call we won't run: never read JSON aloud
+                content = f"Could you say that again a bit more specifically, {self.cfg.USER_TITLE}?"
+            sentences.feed(content)
         sentences.flush()
         return content, tool_calls
 
+    def _text_tool_call(self, content: str, offered: set[str]):
+        """Recover a tool call the model wrote as plain JSON text, e.g. {"name": "...", "parameters": {...}}."""
+        try:
+            data = json.loads(content.strip())
+        except ValueError:
+            return None
+        if not isinstance(data, dict):
+            return None
+        name = data.get("name") or (data.get("function") or {}).get("name")
+        args = data.get("parameters") or data.get("arguments") or {}
+        known = {t["function"]["name"] for t in self.tools or []}
+        allowed = (offered | SAFE_RECOVERY) & known  # never auto-run an action tool that wasn't offered
+        if name not in allowed or not isinstance(args, dict):
+            return None
+        return ollama.Message.ToolCall(function=ollama.Message.ToolCall.Function(name=name, arguments=args))
+
+    # --- public API -----------------------------------------------------------------------
+
     async def ask(self, text: str, on_sentence: Callable[[str], None]) -> str:
-        """Send one user turn. Spoken sentences go to on_sentence as they arrive."""
+        """Send one user turn. Spoken sentences go to on_sentence as they arrive.
+
+        Safe to cancel (interruption): history is rolled back to a consistent state
+        that records what FRIDAY had said before being cut off.
+        """
         self.history.append({"role": "user", "content": text})
         self._trim_history()
-        reply = ""
-        for _ in range(MAX_TOOL_ROUNDS):
-            content, tool_calls = await self._stream_once(on_sentence)
-            reply += content
-            self.history.append({"role": "assistant", "content": content, "tool_calls": tool_calls or None})
-            if not tool_calls:
-                return reply
-            for call in tool_calls:
-                name, args = call.function.name, dict(call.function.arguments or {})
-                result = await self._call_tool(name, args)
-                self.history.append({"role": "tool", "content": result, "tool_name": name})
-        return reply
+        turn_start = len(self.history)
+        note = await self._context_note(text)
+        tools = self._tools_for(text)
+        used: list[str] = []
+        spoken: list[str] = []
+
+        def emit(sentence: str) -> None:
+            spoken.append(sentence)
+            on_sentence(sentence)
+
+        try:
+            reply = ""
+            for _ in range(MAX_TOOL_ROUNDS):
+                messages = [*self.history[:turn_start - 1], note, *self.history[turn_start - 1:]]
+                content, tool_calls = await self._stream_once(messages, tools, emit)
+                reply += content
+                self.history.append({"role": "assistant", "content": content, "tool_calls": tool_calls or None})
+                if not tool_calls:
+                    break
+                for call in tool_calls:
+                    name, args = call.function.name, dict(call.function.arguments or {})
+                    used.append(name)
+                    result = await self._call_tool(name, args)
+                    self.history.append({"role": "tool", "content": result, "tool_name": name})
+            if self.router:
+                self.router.used(used)
+            return reply
+        except asyncio.CancelledError:
+            del self.history[turn_start:]
+            said = " ".join(spoken).strip()
+            self.history.append({"role": "assistant",
+                                 "content": (said + " …" if said else "") + " [interrupted by the user]"})
+            raise
 
     async def instruct(self, instruction: str, on_sentence: Callable[[str], None]) -> str:
-        """One-off reply driven by an instruction (e.g. the greeting); not kept as a user turn."""
+        """One-off reply driven by an instruction (e.g. greeting, reminder); not kept as a user turn."""
         messages = [*self.history, {"role": "user", "content": instruction}]
         sentences = SentenceStream(on_sentence)
         content = ""
-        async for chunk in await self.client.chat(
-            model=self.model, messages=messages, stream=True, keep_alive=self.cfg.OLLAMA_KEEP_ALIVE
-        ):
+        async for chunk in await self.client.chat(model=self.model, messages=messages, stream=True,
+                                                  keep_alive=self.cfg.OLLAMA_KEEP_ALIVE, options=self._options()):
             if chunk.message.content:
                 content += chunk.message.content
                 sentences.feed(chunk.message.content)

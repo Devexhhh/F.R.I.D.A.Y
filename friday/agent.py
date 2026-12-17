@@ -1,130 +1,357 @@
 """
 FRIDAY — fully local voice assistant.
 
-  Microphone ─► faster-whisper (STT) ─► Ollama LLM ◄─► MCP tools (in-process)
-                                            │
-                                            ▼
-                               Kokoro / system voice (TTS) ─► Speakers
+  Microphone ─► faster-whisper ─► wake word ─► Ollama LLM ◄─► MCP tools (in-process)
+                                                   │
+                                                   ▼
+                                  Kokoro TTS ─► Speakers        HUD (browser) ◄── event bus
 
 Run:
-  uv run friday_voice            talk to FRIDAY through your mic
-  uv run friday_voice --text     type instead of talking (voice replies still play)
-  uv run friday_voice --text --mute     pure text chat
+  uv run friday_voice                 hands-free: "Hey FRIDAY, ..."
+  uv run friday_voice --text          type instead of talking (she still speaks)
+  uv run friday_voice --tray          background mode with a system-tray icon
+  uv run friday_voice --install-startup   start FRIDAY (tray mode) when you log in
 """
 
 import argparse
 import asyncio
+import contextlib
 import logging
+import os
+import random
+import socket
 import sys
-from datetime import datetime
+import threading
+import time
+import webbrowser
 
+from friday import reminders
 from friday.brain import FridayBrain
 from friday.config import config
+from friday.events import bus
 from friday.server import build_server
+from friday.voice.wake import STOP, is_interrupt, parse_wake
 
-EXIT_WORDS = {"exit", "quit", "goodbye", "bye", "shut down", "power down"}
+EXIT_WORDS = {"exit", "quit", "goodbye", "bye", "good bye", "shut down", "power down", "goodnight", "good night"}
+SLEEP_WORDS = {"go to sleep", "that's all", "thats all", "that is all", "sleep", "stand by", "standby", "dismissed"}
+ACKS = ["Yes, {t}?", "I'm here, {t}.", "Go ahead, {t}.", "Standing by, {t}."]
 
-CYAN, DIM, YELLOW, RESET = "\033[96m", "\033[2m", "\033[93m", "\033[0m"
-
-
-def _greeting_instruction() -> str:
-    hour = datetime.now().hour  # local time
-    if hour >= 22 or hour < 4:
-        line = "you're up late tonight. What are you up to?"
-    elif hour < 12:
-        line = "good morning. Early start — what are we working on?"
-    elif hour < 17:
-        line = "good afternoon. What do you need?"
-    else:
-        line = "good evening. What are you up to tonight?"
-    return (
-        f"[The session just started. Greet the user in one short sentence along the lines of: "
-        f"'{config.USER_TITLE.capitalize()}, {line}' Don't use any tools.]"
-    )
+CYAN, DIM, YELLOW, RED, RESET = "\033[96m", "\033[2m", "\033[93m", "\033[91m", "\033[0m"
+log = logging.getLogger("friday")
 
 
-def _is_exit(text: str) -> bool:
-    return text.lower().strip(" .!?") in EXIT_WORDS
+def _plain(text: str) -> str:
+    return text.lower().strip(" .!?,").replace("friday", "").strip(" ,")
 
 
-async def run(text_mode: bool, mute: bool) -> None:
-    print(f"{CYAN}F.R.I.D.A.Y.{RESET} {DIM}local edition — booting up{RESET}")
+class Friday:
+    def __init__(self, args: argparse.Namespace):
+        self.args = args
+        self.voice = not args.text
+        self.tray = args.tray
+        self.inputs: asyncio.Queue = asyncio.Queue()
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.awake_until = 0.0
+        self.listening = True          # tray: pause/resume the mic
+        self.stopping = threading.Event()
+        self.speaker = None
+        self.brain: FridayBrain | None = None
+        self.mic = self.stt = None
+        self._spoke_this_turn = False
 
-    # Brain + tools
-    server = build_server()
-    if not config.DEBUG:  # keep the console clean: no per-request HTTP logs
-        logging.getLogger().setLevel(logging.WARNING)
-        for noisy in ("httpx", "primp", "ddgs", "mcp", "phonemizer"):
-            logging.getLogger(noisy).setLevel(logging.WARNING)
-    brain = FridayBrain(config, server)
-    await brain.start()
-    print(f"  LLM    {config.OLLAMA_MODEL} via Ollama  ({len(brain.tools or [])} tools)")
-    brain.on_tool = lambda name, args: print(f"  {DIM}» {name} {args or ''}{RESET}")
+    # --- output ---------------------------------------------------------------------
 
-    # Voice out
-    if mute:
-        config.TTS_ENGINE = "none"
-    from friday.voice.tts import Speaker
-    speaker = Speaker(config)
-    print(f"  TTS    {type(speaker.engine).__name__.replace('Engine', '')}")
-
-    # Voice in
-    mic = stt = None
-    if not text_mode:
-        from friday.voice.audio import Microphone
-        from friday.voice.stt import WhisperSTT
-
-        print(f"  STT    whisper {config.WHISPER_MODEL} on {config.WHISPER_DEVICE} (first run downloads it)")
-        stt = WhisperSTT(config)
-        mic = Microphone(config.MIC_DEVICE, config.MIC_THRESHOLD,
-                         config.SILENCE_SECONDS, config.MAX_UTTERANCE_SECONDS)
-        print(f"  MIC    calibrating — stay quiet for a second ...")
-        threshold = await asyncio.to_thread(mic.calibrate)
-        print(f"  MIC    speech threshold {threshold:.4f}")
-
-    print(f"{DIM}  Say or type 'goodbye' to exit. Ctrl+C also works.{RESET}\n")
-
-    def show_and_say(sentence: str) -> None:
+    def say(self, sentence: str) -> None:
+        from friday.voice.tts import tidy
+        sentence = tidy(sentence)
+        if not sentence:
+            return
         print(f"{CYAN}FRIDAY{RESET} {sentence}", flush=True)
-        speaker.say(sentence)
+        bus.publish("friday", text=sentence)
+        if not self._spoke_this_turn:
+            self._spoke_this_turn = True
+            bus.publish("state", state="speaking")
+        self.speaker.say(sentence)
 
-    await brain.instruct(_greeting_instruction(), show_and_say)
-    await asyncio.to_thread(speaker.wait)
+    def info(self, text: str) -> None:
+        print(f"{DIM}  {text}{RESET}", flush=True)
 
-    while True:
-        # 1) Get the user's turn
-        if text_mode:
-            try:
-                user_text = (await asyncio.to_thread(input, f"{YELLOW}You{RESET} ")).strip()
-            except EOFError:
-                break
+    def submit(self, source: str, text: str) -> None:
+        """Thread-safe: hand an input to the main loop."""
+        if self.loop and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(self.inputs.put_nowait, (source, text))
+
+    def _idle_state(self) -> str:
+        if not self.listening:
+            return "paused"
+        if self.voice and config.WAKE_WORD and time.time() >= self.awake_until:
+            return "sleeping"
+        return "listening"
+
+    def _wake(self) -> None:
+        self.awake_until = time.time() + config.AWAKE_SECONDS
+
+    # --- startup ----------------------------------------------------------------------
+
+    async def boot(self) -> None:
+        print(f"{CYAN}F.R.I.D.A.Y.{RESET} {DIM}local edition — booting up{RESET}")
+        server = build_server()
+        if not config.DEBUG:  # keep the console clean
+            logging.getLogger().setLevel(logging.WARNING)
+            for noisy in ("httpx", "primp", "ddgs", "mcp", "faster_whisper"):
+                logging.getLogger(noisy).setLevel(logging.WARNING)
+            logging.getLogger("phonemizer").setLevel(logging.ERROR)  # harmless Hindi/English word-count notices
+
+        self.brain = FridayBrain(config, server)
+        await self.brain.start()
+        self.brain.on_tool = lambda name, args: (self.info(f"» {name} {args or ''}"),
+                                                 bus.publish("tool", name=name, args=args))
+        self.info(f"LLM    {config.OLLAMA_MODEL} via Ollama ({len(self.brain.tools or [])} tools)")
+
+        if self.args.mute:
+            config.TTS_ENGINE = "none"
+        from friday.voice.tts import Speaker
+        self.speaker = Speaker(config, on_audio=lambda env, fps: bus.publish("audio", env=env, fps=fps))
+        voice_name = type(self.speaker.engine).__name__.replace("Engine", "")
+        self.info(f"TTS    {voice_name}{' (Hindi/Hinglish)' if config.multilingual else ''}")
+
+        if self.voice:
+            from friday.voice.audio import Microphone
+            from friday.voice.stt import WhisperSTT
+            self.info("STT    loading Whisper (first run downloads it) ...")
+            self.stt = await asyncio.to_thread(WhisperSTT, config)
+            self.info(f"STT    whisper {self.stt.model_name} on {self.stt.device.upper()}")
+            self.mic = Microphone(config.MIC_DEVICE, config.MIC_THRESHOLD, config.SILENCE_SECONDS,
+                                  config.MAX_UTTERANCE_SECONDS, config.BARGE_IN_SENSITIVITY)
+            self.mic.start()
+            self.info("MIC    calibrating — stay quiet for a second ...")
+            threshold = await asyncio.to_thread(self.mic.calibrate)
+            self.info(f"MIC    speech threshold {threshold:.4f}")
+            threading.Thread(target=self._voice_loop, daemon=True, name="friday-mic").start()
+            if config.WAKE_WORD:
+                self.info(f"WAKE   say \"Hey FRIDAY\" — follow-ups work without it for {config.AWAKE_SECONDS:.0f}s")
         else:
-            print(f"{DIM}  listening ...{RESET}", end="\r", flush=True)
-            audio = await asyncio.to_thread(mic.listen)
-            if audio is None:
-                continue
-            print(f"{DIM}  transcribing ...{RESET}", end="\r", flush=True)
-            user_text = await asyncio.to_thread(stt.transcribe, audio)
-            if not user_text:
-                continue
-            print(f"{YELLOW}You{RESET} {user_text}          ")
+            threading.Thread(target=self._stdin_loop, daemon=True, name="friday-stdin").start()
 
-        if not user_text:
-            continue
-        if _is_exit(user_text):
-            show_and_say(f"Powering down. Standing by, {config.USER_TITLE}.")
-            await asyncio.to_thread(speaker.wait)
-            break
+    # --- input threads ----------------------------------------------------------------
 
-        # 2) Think + speak (speech starts on the first finished sentence)
+    def _voice_loop(self) -> None:
+        def speaking() -> bool:
+            return self.speaker.recently_active(0.4)
+
+        def level(value: float) -> None:
+            bus.publish("mic", level=round(value, 4))
+
+        while not self.stopping.is_set():
+            try:
+                audio, barge = self.mic.listen(speaking, level, self.stopping.is_set)
+                if audio is None or not self.listening:
+                    continue
+                if barge and not config.BARGE_IN:
+                    continue
+                if not barge:
+                    bus.publish("state", state="transcribing")
+                text = self.stt.transcribe(audio)
+                if text:
+                    self.submit("barge" if barge else "voice", text)
+                elif not barge:
+                    bus.publish("state", state=self._idle_state())
+            except Exception as exc:
+                log.exception("voice input error")
+                self.info(f"! mic error: {exc}")
+                time.sleep(1)
+
+    def _stdin_loop(self) -> None:
+        while not self.stopping.is_set():
+            try:
+                line = input()
+            except (EOFError, KeyboardInterrupt):
+                self.submit("quit", "")
+                return
+            if line.strip():
+                self.submit("text", line.strip())
+
+    # --- background tasks -------------------------------------------------------------
+
+    async def _reminder_loop(self) -> None:
+        while True:
+            for item in reminders.due():
+                late = time.time() - item["due"] > 120
+                msg = item["message"]
+                if item["kind"] == "timer":
+                    line = f"{config.USER_TITLE.capitalize()}, your timer is done."
+                elif item["kind"] == "alarm":
+                    line = f"{config.USER_TITLE.capitalize()}, it's {time.strftime('%I:%M %p').lstrip('0')}. Your alarm."
+                else:
+                    line = f"{config.USER_TITLE.capitalize()}, reminder: {msg}."
+                if late:  # FRIDAY wasn't running when it was due
+                    line = f"While you were away, I had a reminder for you: {msg}."
+                bus.publish("reminder", text=msg, kind=item["kind"])
+                self.speaker.chime()
+                self.say(line)
+                self._wake()
+            await asyncio.sleep(1)
+
+    # --- conversation -------------------------------------------------------------------
+
+    async def run_turn(self, text: str) -> None:
+        self._spoke_this_turn = False
+        bus.publish("state", state="thinking")
+        task = asyncio.create_task(self.brain.ask(text, self.say))
+        deferred: list[tuple[str, str]] = []
+        follow_up = None
+
+        while not (task.done() and not self.speaker.busy):
+            try:
+                source, heard = await asyncio.wait_for(self.inputs.get(), 0.1)
+            except asyncio.TimeoutError:
+                continue
+            if source in ("voice", "barge"):
+                hit, cmd = is_interrupt(heard, self.speaker.spoken_text())
+            elif source in ("text", "hud"):
+                hit, cmd = bool(STOP.fullmatch(heard.strip(" .!?").lower())), ""
+                if not hit:
+                    deferred.append((source, heard))  # answer it after this turn
+            else:  # quit
+                hit, cmd = True, ""
+                deferred.append((source, heard))
+            if hit:
+                self.speaker.stop()
+                task.cancel()
+                self.info("— interrupted —")
+                bus.publish("info", text="interrupted")
+                follow_up = cmd or None
+                break
+
         try:
-            await brain.ask(user_text, show_and_say)
+            await task
+        except asyncio.CancelledError:
+            pass
         except Exception as exc:
-            logging.getLogger("friday").exception("LLM error")
-            show_and_say(f"Something went wrong on my end, {config.USER_TITLE}. {exc}")
+            log.exception("LLM error")
+            self.say(f"Something went wrong on my end, {config.USER_TITLE}. {exc}")
+            await asyncio.to_thread(self.speaker.wait)
 
-        # 3) Don't listen while talking, or FRIDAY would hear herself.
-        await asyncio.to_thread(speaker.wait)
+        for item in deferred:
+            self.inputs.put_nowait(item)
+        self._wake()
+        if follow_up:
+            self.user_line(follow_up)
+            await self.run_turn(follow_up)
+        bus.publish("state", state=self._idle_state())
+
+    def user_line(self, text: str) -> None:
+        print(f"\r{YELLOW}You{RESET} {text}", flush=True)
+        bus.publish("user", text=text)
+
+    async def handle(self, source: str, text: str) -> bool:
+        """Process one input. Returns False when FRIDAY should shut down."""
+        if source == "quit":
+            return False
+        if source in ("voice", "barge"):
+            if source == "barge":  # arrived after she stopped talking: only act on a direct address
+                hit, cmd = is_interrupt(text, self.speaker.spoken_text())
+                if not (hit and cmd):
+                    return True
+                text, source = cmd, "voice"
+            woke, command = parse_wake(text)
+            awake = time.time() < self.awake_until
+            if config.WAKE_WORD and not woke and not awake:
+                self.info(f"(asleep) heard: {text}")
+                bus.publish("state", state=self._idle_state())
+                return True
+            self.user_line(text)
+            if woke and not command:
+                self.say(random.choice(ACKS).format(t=config.USER_TITLE))
+                await asyncio.to_thread(self.speaker.wait)
+                self._wake()
+                bus.publish("state", state="listening")
+                return True
+            text = command if woke else text
+        elif source == "hud":
+            self.user_line(text)
+        else:  # typed in the console: already visible there, just show it on the HUD
+            bus.publish("user", text=text)
+
+        plain = _plain(text)
+        # Nothing to interrupt: just hush any speech (e.g. a reminder). A bare "pause" still goes to the LLM (media).
+        if plain != "pause" and STOP.fullmatch(text.strip(" .!?").lower()):
+            self.speaker.stop()
+            bus.publish("state", state=self._idle_state())
+            return True
+        if plain in EXIT_WORDS:
+            if self.tray:  # in background mode "goodbye" just puts her to sleep
+                self.awake_until = 0
+                self.say(f"Standing by, {config.USER_TITLE}.")
+                return True
+            self.say(f"Powering down. Standing by, {config.USER_TITLE}.")
+            await asyncio.to_thread(self.speaker.wait)
+            return False
+        if plain in SLEEP_WORDS:
+            self.say(f"Standing by, {config.USER_TITLE}.")
+            await asyncio.to_thread(self.speaker.wait)
+            self.awake_until = 0
+            bus.publish("state", state=self._idle_state())
+            return True
+
+        await self.run_turn(text)
+        return True
+
+    async def run(self) -> None:
+        self.loop = asyncio.get_running_loop()
+        bus.bind(self.loop)
+        hud = None
+        if config.HUD and not self.args.no_hud:
+            from friday.hud.server import start_hud
+            hud = await start_hud(self)
+        await self.boot()
+        if self.tray:
+            from friday.tray import start_tray
+            start_tray(self)
+
+        reminder_task = asyncio.create_task(self._reminder_loop())
+        self.info("Say or type 'goodbye' to exit. Ctrl+C also works.\n")
+
+        self._spoke_this_turn = False
+        hour = time.localtime().tm_hour
+        part = ("you're up late" if hour >= 22 or hour < 4 else "good morning" if hour < 12
+                else "good afternoon" if hour < 17 else "good evening")
+        await self.brain.instruct(
+            f"[Session started. Greet the user in one short sentence: it's {part}. Address them as "
+            f"{config.USER_TITLE}. Don't state a clock time or date. Don't use tools.]", self.say)
+        await asyncio.to_thread(self.speaker.wait)
+        self._wake()
+        bus.publish("state", state=self._idle_state())
+        if not self.voice:
+            print(f"{YELLOW}You{RESET} ", end="", flush=True)
+
+        try:
+            while True:
+                source, text = await self.inputs.get()
+                if not await self.handle(source, text):
+                    break
+                if not self.voice and source in ("text", "hud"):
+                    print(f"{YELLOW}You{RESET} ", end="", flush=True)
+        finally:
+            self.stopping.set()
+            reminder_task.cancel()
+            if self.mic:
+                self.mic.close()
+            bus.publish("state", state="offline")
+            if hud:
+                from friday.hud.server import stop_hud
+                await stop_hud(hud)
+
+
+def _single_instance_lock(port: int) -> socket.socket | None:
+    """Hold a localhost port as a cross-platform 'already running' lock."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", port))
+        return s
+    except OSError:
+        s.close()
+        return None
 
 
 def main() -> None:
@@ -132,26 +359,66 @@ def main() -> None:
     parser.add_argument("--text", action="store_true", help="type instead of using the microphone")
     parser.add_argument("--mute", action="store_true", help="don't speak replies (text only)")
     parser.add_argument("--model", help=f"Ollama model to use (default: {config.OLLAMA_MODEL})")
-    parser.add_argument("--list-mics", action="store_true", help="list audio input devices and exit")
+    parser.add_argument("--lang", choices=["en", "multi"], help="en = English, multi = English + Hindi/Hinglish")
+    parser.add_argument("--tray", action="store_true", help="run in the background with a system-tray icon")
+    parser.add_argument("--no-hud", action="store_true", help="don't start the HUD dashboard")
+    parser.add_argument("--list-mics", action="store_true", help="list audio devices and exit")
+    parser.add_argument("--install-startup", action="store_true", help="start FRIDAY automatically when you log in")
+    parser.add_argument("--uninstall-startup", action="store_true", help="remove the auto-start entry")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.DEBUG if config.DEBUG else logging.WARNING,
-                        format="%(levelname)s %(name)s: %(message)s")
+    if os.name == "nt":
+        os.system("")  # enable ANSI colours in older Windows consoles
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # Hindi + symbols in the console
 
+    if args.install_startup or args.uninstall_startup:
+        from friday import startup
+        print(startup.install() if args.install_startup else startup.uninstall())
+        return
     if args.list_mics:
         import sounddevice as sd
         print(sd.query_devices())
         return
     if args.model:
         config.OLLAMA_MODEL = args.model
+    if args.lang:
+        config.LANGUAGE = args.lang
+    if args.tray or not sys.stdout or not sys.stdout.isatty():
+        global CYAN, DIM, YELLOW, RED, RESET
+        CYAN = DIM = YELLOW = RED = RESET = ""  # no colour codes in logs / pipes
+    if args.tray:
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        log_file = open(config.DATA_DIR / "friday.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = log_file
 
+    logging.basicConfig(level=logging.DEBUG if config.DEBUG else logging.WARNING,
+                        format="%(levelname)s %(name)s: %(message)s")
+
+    lock = _single_instance_lock(config.HUD_PORT + 1)
+    if lock is None:
+        print(f"{YELLOW}!{RESET} FRIDAY is already running (check the system tray). "
+              f"Close it first, or set HUD_PORT to something else.")
+        sys.exit(1)
+
+    code = 0
     try:
-        asyncio.run(run(text_mode=args.text, mute=args.mute))
+        asyncio.run(Friday(args).run())
+        print(f"{DIM}FRIDAY offline.{RESET}")
     except KeyboardInterrupt:
         print(f"\n{DIM}FRIDAY offline.{RESET}")
     except RuntimeError as exc:
         print(f"\n{YELLOW}!{RESET} {exc}")
-        sys.exit(1)
+        code = 1
+    finally:
+        lock.close()
+    # Background threads may be blocked on the keyboard, mic or audio device; a normal
+    # interpreter shutdown would wait on (or crash in) them. Everything is saved, so exit now.
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(code)
 
 
 if __name__ == "__main__":

@@ -2,27 +2,47 @@
 
 > *"Fully Responsive Intelligent Digital Assistant for You"*, running entirely on your own machine.
 
-A Tony Stark-inspired voice assistant. No API keys, no cloud bills and no LiveKit. Your voice and conversations stay on your computer. Only the tools that fetch news, weather or search results go online, and they use free sources that need no key.
+A Tony Stark-inspired voice assistant. No API keys, no cloud bills and no LiveKit. Your voice, memories, notes and files stay on your computer. Only the tools that fetch news, weather or search results go online, and they use free sources that need no key.
 
 | Piece | Local replacement | Was (paid / cloud) |
 |-------|-------------------|--------------------|
 | Brain (LLM) | **Ollama** (`llama3.1` by default) | Google Gemini 2.5 Flash |
-| Ears (speech-to-text) | **faster-whisper** | Sarvam Saaras v3 |
+| Eyes (vision) | **Ollama** `gemma3:4b` | — |
+| Memory and document search | **Ollama** `nomic-embed-text` + SQLite | Supabase |
+| Ears (speech-to-text) | **faster-whisper**, on your NVIDIA GPU when available | Sarvam Saaras v3 |
 | Voice (text-to-speech) | **Kokoro-82M** (ONNX), with the Windows voice as a fallback | OpenAI TTS |
 | Audio transport | Your mic and speakers directly | LiveKit Cloud + web playground |
-| Web search | **DuckDuckGo** (free) | stub |
-| Weather | **Open-Meteo** (free) | — |
+| Web search / weather / news | **DuckDuckGo**, **Open-Meteo**, RSS (all free) | stub |
+
+## What she can do
+
+| Feature | Try saying |
+|---------|------------|
+| **Wake word** — she ignores the room until you say her name, then stays awake for follow-ups | *"Hey FRIDAY, what's the time?"* |
+| **Interrupting** — talk over her to cut her off | *"Stop"*, *"Wait"*, or *"Friday, …"* with a new question |
+| **Long-term memory** that survives restarts | *"My sister's birthday is on 3 March"* … later … *"When is my sister's birthday?"* |
+| **App and PC control** — apps, volume, media, lock, screenshots | *"Open VS Code"*, *"Volume to 30"*, *"Pause the music"*, *"Lock my PC"*, *"Take a screenshot"* |
+| **Timers, reminders and alarms**, spoken with a chime when due | *"Timer for 10 minutes"*, *"Remind me to call mom at 9 pm"*, *"Wake me up tomorrow at 7"* |
+| **Notes and to-do list** | *"Note that the router password is on the box"*, *"Add milk to my list"*, *"I bought the milk"* |
+| **"What's on my screen?"** — looks at your screen with a local vision model | *"What's this error?"*, *"Explain this chart"* |
+| **Chat with your files** — PDFs, Word, text and code in `Documents\FRIDAY` | *"What does my rental agreement say about the deposit?"* |
+| **Morning briefing** — time, weather, headlines, reminders, to-dos and system health | *"Good morning, Friday"* |
+| **Hindi / Hinglish** (`FRIDAY_LANGUAGE=multi`) | *"Kal subah 7 baje mujhe utha dena"*, *"मुंबई में आज मौसम कैसा है?"* |
+| **HUD dashboard** with a live arc reactor, transcript and tool activity | opens at `http://127.0.0.1:7777/` |
+| **GPU speech recognition** on NVIDIA cards (e.g. RTX 3050) | automatic |
+| **Starts with Windows**, living in the system tray | `uv run friday_voice --install-startup` |
+
+Plus everything from before: world and finance news, web search, weather, system diagnostics and opening websites.
 
 ```
-Microphone ─► faster-whisper ─► Ollama LLM ◄──► MCP tools (in-process)
-                                    │             ├─ get_world_news / get_world_finance_news   (RSS)
-                                    ▼             ├─ search_web / fetch_url                    (DuckDuckGo)
-                           Kokoro TTS ─► Speakers ├─ get_weather                               (Open-Meteo)
-                                                  ├─ get_system_status / get_current_time      (local)
-                                                  └─ open_website / open_world_monitor / ...   (browser)
+Microphone ─► Whisper (GPU) ─► wake word / stop ─► Ollama LLM ◄──► tool router ─► 28 MCP tools
+                                                        │
+                                       HUD ◄── events ──┤
+                                                        ▼
+                                          Kokoro TTS ─► Speakers
 ```
 
-Replies are streamed sentence by sentence, so FRIDAY starts talking before the LLM has finished writing.
+Replies stream sentence by sentence, so she starts talking before the LLM has finished writing. Each turn the **tool router** gives the model only the handful of tools that fit what you said, which keeps small local models fast and accurate.
 
 ---
 
@@ -32,62 +52,119 @@ Replies are streamed sentence by sentence, so FRIDAY starts talking before the L
 
 - [Ollama](https://ollama.com/download), running
 - [`uv`](https://docs.astral.sh/uv/). It installs the right Python (3.11) for you.
-- A model that supports tool calling:
+- The models:
 
 ```powershell
 ollama pull llama3.1
 ```
 
+```powershell
+ollama pull nomic-embed-text
+```
+
+```powershell
+ollama pull gemma3:4b
+```
+
+`nomic-embed-text` (~270 MB) powers memory and document search. `gemma3:4b` (~3.3 GB) is only needed for "what's on my screen".
+
 **2. Install**
+
+With an NVIDIA GPU (adds ~1.2 GB of CUDA libraries for fast, accurate speech recognition):
+
+```powershell
+uv sync --extra gpu
+```
+
+Without one:
 
 ```powershell
 uv sync
 ```
 
-**3. Run**
+**3. Configure (optional)**
+
+Copy `.env.example` to `.env` and set at least `HOME_CITY` for the morning briefing.
+
+**4. Run**
 
 ```powershell
 uv run friday_voice
 ```
 
-The first voice run downloads the Whisper model (~150 MB) and the Kokoro voice (~115 MB) into `models/`. After that it works offline, except for tools that need the internet. Stay quiet for one second while it calibrates the mic, then just talk. Say **"goodbye"** or press Ctrl+C to stop.
-
-Other modes:
+The first run downloads the Whisper model and the Kokoro voice (~250–600 MB) into `models/`. Stay quiet for one second while it calibrates the mic, then say **"Hey FRIDAY"**. The HUD opens in your browser.
 
 | Command | What it does |
 |---------|-------------|
-| `uv run friday_voice` | Hands-free voice conversation |
-| `uv run friday_voice --text` | Type your messages; FRIDAY still speaks |
+| `uv run friday_voice` | Hands-free voice conversation, with the HUD |
+| `uv run friday_voice --text` | Type your messages; she still speaks |
 | `uv run friday_voice --text --mute` | Plain text chat |
-| `uv run friday_voice --model qwen3` | Use a different Ollama model for this run |
+| `uv run friday_voice --lang multi` | English + Hindi/Hinglish for this run |
+| `uv run friday_voice --model qwen3:4b` | Use a different Ollama model for this run |
+| `uv run friday_voice --tray` | Run in the background with a system-tray icon (log in `data/friday.log`) |
+| `uv run friday_voice --no-hud` | Don't start the HUD |
 | `uv run friday_voice --list-mics` | List audio devices (set `MIC_DEVICE` in `.env`) |
+| `uv run friday_voice --install-startup` | Start in the tray whenever you log in |
+| `uv run friday_voice --uninstall-startup` | Undo that |
 | `uv run friday` | Run the tools as a standalone MCP server on `http://127.0.0.1:8000/sse`, for other MCP clients. The voice agent does **not** need this. |
 
-Try saying: *"Brief me"*, *"How are the markets?"*, *"What's the weather in Mumbai?"*, *"Run a diagnostic"*, *"Search for the latest SpaceX launch"*, *"Open YouTube"*.
+**Talking to her:** *"Hey FRIDAY"* wakes her. For `AWAKE_SECONDS` (20) after she answers, follow-ups work without her name. *"Go to sleep"* or *"That's all"* puts her back to sleep. *"Goodbye"* shuts her down; in tray mode it only puts her to sleep, so use the tray menu's **Quit FRIDAY** to exit.
+
+**The HUD** shows her state on the arc reactor (listening, thinking, speaking), the conversation, and every tool she uses. You can type to her there and press **Stop** to cut her off. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
+
+---
+
+## Your data
+
+Everything lives in `data/` (git-ignored):
+
+| File | What |
+|------|------|
+| `memory.db` | Facts she remembers. Ask *"What do you know about me?"* or say *"Forget my coffee preference"*. |
+| `reminders.json` | Pending timers, reminders and alarms. Reminders that came due while she was off are read out when she starts. |
+| `notes.md`, `todos.json` | Notes and to-do list. Plain files you can edit. |
+| `documents.db` | Search index for `DOCS_DIR`. It updates itself when files change. |
+| `friday.log` | Console output in tray mode |
+
+Screenshots go to `Pictures\FRIDAY`.
 
 ---
 
 ## Configuration
 
-Everything is optional. Copy `.env.example` to `.env` and change what you need.
+Everything is optional; `.env.example` lists every setting with comments. The ones you're most likely to change:
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `OLLAMA_MODEL` | `llama3.1` | Must support tools. `qwen3:8b` or `qwen2.5:7b` follow tool instructions more reliably. |
-| `WHISPER_MODEL` | `base.en` | `tiny.en` is faster; `small.en` is more accurate. |
-| `WHISPER_DEVICE` / `WHISPER_COMPUTE_TYPE` | `cpu` / `int8` | `cuda` / `float16` for an NVIDIA GPU (needs cuBLAS + cuDNN 9) |
-| `TTS_ENGINE` | `kokoro` | `system` = Windows built-in voice (no download), `none` = silent |
-| `KOKORO_VOICE` | `af_heart` | Also `af_bella`, `af_nicole`, `bf_emma` (British), `am_adam` (male), and more |
-| `TTS_SPEED` | `1.1` | |
-| `USER_TITLE` | `boss` | How FRIDAY addresses you |
-| `MIC_THRESHOLD` | `0` (auto) | Raise it (e.g. `0.02`) if background noise keeps triggering FRIDAY |
-| `SILENCE_SECONDS` | `0.8` | How long a pause ends your turn |
+| `HOME_CITY` | *(blank)* | City for the morning briefing's weather |
+| `USER_TITLE` | `boss` | How she addresses you |
+| `FRIDAY_LANGUAGE` | `en` | `multi` = English + Hindi/Hinglish; uses the multilingual Whisper `small` model |
+| `OLLAMA_MODEL` | `llama3.1` | Must support tools; see below |
+| `WAKE_WORD` | `true` | `false` = she responds to everything she hears |
+| `BARGE_IN` / `BARGE_IN_SENSITIVITY` | `true` / `2.5` | Raise the sensitivity number if her own voice keeps stopping her |
+| `WHISPER_MODEL` | *(auto)* | `small.en` on GPU, `base.en` on CPU, `small` in multi mode |
+| `KOKORO_VOICE` / `KOKORO_VOICE_HINDI` | `af_heart` / `hf_alpha` | `bf_emma` (British), `am_adam` (male), `hm_omega` (Hindi male) and more |
+| `DOCS_DIR` | `~/Documents/FRIDAY` | Folder of files to chat with |
+| `MIC_THRESHOLD` | `0` (auto) | Raise it (e.g. `0.02`) if background noise keeps triggering her |
+| `NEWS_OPEN_MONITOR` | `true` | Open the live world/finance map after a news briefing |
 
 ### Picking a model
 
-On a laptop GPU with about 4 GB of VRAM (e.g. an RTX 3050), an 8B model runs partly on the CPU. Expect roughly 1–3 seconds before the first word. Smaller tool-capable models such as `qwen3:4b` or `llama3.2:3b` respond faster but are less sharp. Reasoning-only models like `deepseek-r1` can't call tools; FRIDAY detects this and continues without tools.
+On a laptop GPU with about 4 GB of VRAM (e.g. an RTX 3050), `llama3.1` (8B) runs partly on the CPU: expect about 3–6 seconds before she starts speaking. Smaller tool-capable models are faster:
+
+```powershell
+ollama pull qwen3:4b
+```
+
+Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models like `deepseek-r1` can't call tools; FRIDAY detects this and continues without tools.
 
 ---
+
+## How a few things work
+
+- **Wake word.** There is no off-the-shelf "Hey FRIDAY" model for openWakeWord, so the GPU Whisper model listens for her name instead, with a hint so it spells "Friday" reliably. A sentence like *"Remind me on Friday"* doesn't wake her, because the name has to start or end what you say.
+- **Interrupting.** While she talks, the mic needs louder speech (`BARGE_IN_SENSITIVITY` × normal), and anything that matches what she is saying is treated as her own echo. On laptop speakers, say *"Stop"* clearly; **headphones work best**.
+- **Honest tools.** Times for reminders are parsed by code, not guessed by the model, and if a reminder can't be set she says so instead of pretending.
 
 ## Project structure
 
@@ -95,17 +172,30 @@ On a laptop GPU with about 4 GB of VRAM (e.g. an RTX 3050), an 8B model runs par
 ├── agent_friday.py        # shim → friday.agent
 ├── server.py              # shim → friday.server
 └── friday/
-    ├── agent.py           # voice / text loop (uv run friday_voice)
+    ├── agent.py           # voice / text loop, wake word, interrupts, reminders (uv run friday_voice)
     ├── brain.py           # Ollama chat + tool calling + system prompt
+    ├── router.py          # picks the tools to offer each turn
+    ├── memory.py          # long-term memory (SQLite + embeddings)
+    ├── documents.py       # index of DOCS_DIR for "chat with files"
+    ├── reminders.py       # timers / reminders / alarms + time parsing
+    ├── storage.py         # data folder, JSON files, embeddings
+    ├── events.py          # event bus that feeds the HUD
+    ├── tray.py            # system-tray icon
+    ├── startup.py         # start at login (Windows / macOS / Linux)
     ├── server.py          # builds the FastMCP server with all tools (uv run friday)
     ├── config.py          # all settings, from .env
+    ├── hud/               # HUD web server + single-page dashboard
     ├── voice/
     │   ├── audio.py       # mic capture + voice activity detection
-    │   ├── stt.py         # faster-whisper
-    │   └── tts.py         # Kokoro / system voice, background speech queue
+    │   ├── stt.py         # faster-whisper (CUDA when available)
+    │   ├── tts.py         # Kokoro / system voice, interruptible speech queue
+    │   └── wake.py        # wake word, "stop" and echo detection
     ├── tools/             # MCP tools the LLM can call
     │   ├── web.py         # news, search, fetch, weather, open sites
-    │   └── system.py      # time, diagnostics
+    │   ├── system.py      # time, diagnostics
+    │   ├── pc.py          # apps, volume, media keys, lock, screenshots
+    │   ├── productivity.py# memory, reminders, notes, to-dos
+    │   └── smart.py       # screen vision, document search, morning briefing
     ├── prompts/           # MCP prompt templates
     └── resources/         # MCP resources (friday://info)
 ```
@@ -114,13 +204,18 @@ On a laptop GPU with about 4 GB of VRAM (e.g. an RTX 3050), an 8B model runs par
 
 1. Add a function decorated with `@mcp.tool()` inside a `register(mcp)` function in `friday/tools/`. Give it a clear docstring, because that's what the LLM reads to decide when to use it.
 2. If it's a new file, register it in `friday/tools/__init__.py`.
-
-The voice agent offers it to the model automatically the next time it starts.
+3. Optionally add it to a group in `friday/router.py`, with a few example phrases. Tools that aren't in any group are offered on every turn, which works but makes replies a little slower.
 
 ## Troubleshooting
 
 - **"Can't reach Ollama"**: open the Ollama app, or run `ollama serve`.
-- **FRIDAY responds to background noise**: set `MIC_THRESHOLD=0.02` (or higher) in `.env`.
-- **FRIDAY cuts you off mid-sentence**: raise `SILENCE_SECONDS` to `1.2`.
-- **Kokoro fails to download or load**: FRIDAY falls back to the Windows voice automatically. You can also set `TTS_ENGINE=system`.
-- **Slow replies**: try a smaller model, or `WHISPER_MODEL=tiny.en`.
+- **She never wakes up**: check the HUD's mic ring moves when you talk; pick the right device with `--list-mics` and `MIC_DEVICE`. Or set `WAKE_WORD=false`.
+- **She responds to background noise**: set `MIC_THRESHOLD=0.02` (or higher).
+- **She stops herself mid-sentence**: raise `BARGE_IN_SENSITIVITY` to `4`, use headphones, or set `BARGE_IN=false`.
+- **She cuts you off mid-sentence**: raise `SILENCE_SECONDS` to `1.2`.
+- **Speech recognition is on CPU** although you have an NVIDIA GPU: run `uv sync --extra gpu`. The boot line `STT` shows which device is used.
+- **Memory or document search says it's unavailable**: run `ollama pull nomic-embed-text`.
+- **"What's on my screen" fails**: run `ollama pull gemma3:4b`. The first look takes longer while the model loads.
+- **"FRIDAY is already running"**: only one copy can run at a time. Quit the one in the tray first.
+- **Kokoro fails to download or load**: she falls back to the Windows voice automatically. You can also set `TTS_ENGINE=system`.
+- **Slow replies**: use a smaller model (see *Picking a model*).
