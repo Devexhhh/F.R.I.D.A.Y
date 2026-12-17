@@ -42,7 +42,7 @@
 
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { background: var(--void); display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; overflow: hidden; }
+  body { background: var(--void); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; min-height: 100vh; overflow: hidden; }
   button { font: inherit; color: inherit; }
   button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
   ::selection { background: color-mix(in srgb, var(--c) 35%, transparent); }
@@ -177,7 +177,7 @@
   .pulse-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
   .pulse-top b { font-family: var(--mono); font-weight: 500; font-size: 34px; line-height: 0.9; }
   .pulse-top small { font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.14em; color: var(--dim); padding-bottom: 3px; }
-  .pulse-top canvas { flex: 1; height: 40px; min-width: 60px; }
+  .pulse-top canvas { flex: 1 1 0; width: 0; height: 40px; min-width: 60px; }   /* width 0: its pixel size must never widen the layout */
   .stat { margin-bottom: 11px; }
   .stat .top { display: flex; justify-content: space-between; font-family: var(--label); font-weight: 500; font-size: 10.5px; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; }
   .stat .top b { font-family: var(--mono); font-weight: 600; letter-spacing: 0; color: var(--c); text-transform: none; }
@@ -208,15 +208,16 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   .core-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
-  .core-text small { font-family: var(--label); font-weight: 500; font-size: clamp(10px, 1.1vh, 13px); letter-spacing: 0.24em; color: var(--dim); }
-  .core-text b { font-family: var(--mono); font-weight: 500; font-size: clamp(24px, 3.4vh, 38px); line-height: 1.15; color: var(--ink); margin: 4px 0 2px; }
-  .core-text span { font-family: var(--label); font-weight: 600; font-size: clamp(9px, 1vh, 11px); letter-spacing: 0.2em; color: var(--dim); text-transform: uppercase; }
-  .core-text .prism { display: none; margin: 8px 0 6px; }
-  .core-text button { pointer-events: auto; visibility: hidden; margin-top: 10px; background: transparent; cursor: pointer;
-    border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); color: var(--c); padding: 4px 14px;
-    font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.16em; }
-  .core-text button:hover { background: color-mix(in srgb, var(--c) 14%, transparent); }
-  [data-state="speaking"] .core-text button, [data-state="thinking"] .core-text button { visibility: visible; }
+  /* Everything in the core scales with the reactor (--rs = its width, set from JS), so it always fits
+     inside the glass circle (diameter = 0.42 x --rs), whatever the screen size. */
+  .reactor { --rs: 440px; }
+  .core-text { max-width: calc(var(--rs) * 0.36); margin: auto; }
+  .core-text small { font-family: var(--label); font-weight: 500; font-size: max(7px, calc(var(--rs) * 0.022)); letter-spacing: 0.24em; color: var(--dim); white-space: nowrap; }
+  .core-text b { font-family: var(--mono); font-weight: 500; font-size: calc(var(--rs) * 0.058); line-height: 1.15; color: var(--ink); margin: calc(var(--rs) * 0.008) 0 calc(var(--rs) * 0.004); white-space: nowrap; }
+  .core-text span { font-family: var(--label); font-weight: 600; font-size: max(7px, calc(var(--rs) * 0.019)); line-height: 1.35; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; text-align: center; max-width: 100%; }
+  .core-text .prism { display: none; margin: calc(var(--rs) * 0.014) 0 calc(var(--rs) * 0.01); }
+  .core-text .btn { pointer-events: auto; visibility: hidden; margin-top: calc(var(--rs) * 0.018); padding: calc(var(--rs) * 0.009) calc(var(--rs) * 0.032); font-size: max(7px, calc(var(--rs) * 0.019)); }
+  [data-state="speaking"] .core-text .btn, [data-state="thinking"] .core-text .btn { visibility: visible; }
   [data-state="thinking"] .core-text .prism, [data-state="transcribing"] .core-text .prism, [data-state="booting"] .core-text .prism { display: grid; }
   [data-state="thinking"] .core-text b, [data-state="transcribing"] .core-text b, [data-state="booting"] .core-text b { display: none; }
 
@@ -346,7 +347,7 @@
     nav button { padding: 10px 12px; }
     .palette > span { display: none; }
     main { padding: 18px; }
-    #view-overview { grid-template-columns: 1fr 1fr; }
+    #view-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .centre { grid-column: 1 / -1; order: -1; }
     .reactor { height: min(62vw, 460px); }
     .col .panel { max-height: 420px; }
@@ -357,7 +358,9 @@
     .fmeta.r { justify-content: flex-start; }
   }
   @media (max-width: 760px) {
-    #view-overview { grid-template-columns: 1fr; }
+    #view-overview { grid-template-columns: minmax(0, 1fr); }
+    nav { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+    header > * { min-width: 0; }
     .palette { display: none; }
     .reactor { height: min(86vw, 380px); }
     .todo { grid-template-columns: 1fr; gap: 8px; }
@@ -468,7 +471,7 @@
           <div class="core-text">
             <small>CORE STATE</small>
             <b id="core-word">--</b>
-            <div class="prism"><div class="dmx" id="core-prism" style="--dot: clamp(6px, 1.05vh, 10px); --gap: clamp(4px, 0.7vh, 7px);"></div></div>
+            <div class="prism"><div class="dmx" id="core-prism" style="--dot: calc(var(--rs) * 0.018); --gap: calc(var(--rs) * 0.011);"></div></div>
             <span id="core-hint">Connecting</span>
             <button type="button" class="btn ghost" id="stop">STOP</button>
           </div>
@@ -821,6 +824,7 @@
     }
   }
   new ResizeObserver(() => requestAnimationFrame(drawLinks)).observe($("view-overview"));
+  new ResizeObserver(([e]) => { if (e.contentRect.width) $("reactor").style.setProperty("--rs", `${e.contentRect.width}px`); }).observe($("reactor"));
   addEventListener("resize", () => requestAnimationFrame(drawLinks));
 
   // --- segmented bars -----------------------------------------------------------------------------------
