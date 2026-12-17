@@ -67,36 +67,67 @@ def parse_duration(text: str) -> float:
     return total
 
 
-def parse_when(text: str, now: datetime | None = None) -> tuple[datetime, bool]:
-    """Any way a user says when: '5 seconds', 'in 2 hours', '7 am', 'at 18:30', 'tomorrow at 6:30 pm'.
+_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+_WEEKDAY = re.compile(r"\b(next\s+)?(?:on\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+                      r"mon|tues?|wed|thu|thurs?|fri|sat|sun)\b")
+LATE_NIGHT_HOUR = 4  # before 4 am, "tomorrow" still means the coming day: it's past midnight, but nobody has slept yet
 
+
+def parse_when(text: str, now: datetime | None = None,
+               default_time: tuple[int, int] | None = None) -> tuple[datetime, bool]:
+    """Any way a user says when: '5 seconds', 'in 2 hours', '7 am', 'at 18:30', 'tomorrow at 6:30 pm',
+    'Friday at 10', 'next monday 9 am'.
+
+    default_time (hour, minute) is used when only a day is given ('move it to Friday').
     Returns (due time, is_clock_time).
     """
     now = now or datetime.now()
     t = re.sub(r"\s+", " ", text.lower().strip().rstrip("."))
+    weekday = _WEEKDAY.search(t)
     tomorrow = "tomorrow" in t
     period = re.search(r"\b(morning|afternoon|evening|tonight|night)\b", t)
-    clock_hint = bool(re.search(r"\bat\b|o'?clock|\d:\d|\b\d{1,2}\s*[ap]\.?m\b|tomorrow|tonight|morning|evening", t))
+    clock_hint = bool(weekday or re.search(
+        r"\bat\b|o'?clock|\d:\d|\b\d{1,2}\s*[ap]\.?m\b|tomorrow|tonight|morning|evening", t))
+    if weekday:
+        t = t[:weekday.start()] + " " + t[weekday.end():]
     t = re.sub(r"\b(tomorrow|today|tonight|this|in the|morning|afternoon|evening|night)\b", " ", t)
-    t = re.sub(r"\b(at|in|after|from now)\b|o'?clock", " ", t).strip()
-    t = re.sub(r"\s+", " ", t)
-    if period and clock_hint and not re.search(r"[ap]\.?m\b", t):
+    t = re.sub(r"\b(at|in|on|after|from now)\b|o'?clock", " ", t).strip()
+    t = re.sub(r"\s+", " ", t).strip()
+    if period and clock_hint and re.search(r"\d", t) and not re.search(r"[ap]\.?m\b", t):
         t += " am" if period.group(1) == "morning" else " pm"
     if not clock_hint:
         try:
             return now + timedelta(seconds=parse_duration(t)), False
         except ValueError:
             pass
-    if tomorrow:  # the first matching time on tomorrow's date
-        start = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-        return parse_clock_time(t, start - timedelta(seconds=1)), True
-    return parse_clock_time(t, now), True
+    if not t:
+        if default_time is None:
+            raise ValueError("I need a time as well, like 'Friday at 10 am'.")
+        t = f"{default_time[0]:02d}:{default_time[1]:02d}"
+
+    day, step = None, timedelta(days=1)
+    if weekday:
+        name = next(d for d in _DAYS if d.startswith(weekday.group(2)[:3]))
+        ahead = (_DAYS.index(name) - now.weekday()) % 7
+        if weekday.group(1) and ahead == 0:  # "next friday" said on a Friday
+            ahead = 7
+        day, step = (now + timedelta(days=ahead)).date(), timedelta(days=7)
+    elif tomorrow:
+        day = now.date() if now.hour < LATE_NIGHT_HOUR else (now + timedelta(days=1)).date()
+    if day is None:
+        return parse_clock_time(t, now), True
+    start = datetime.combine(day, datetime.min.time())
+    due = parse_clock_time(t, start - timedelta(seconds=1))  # the first matching time on that date
+    if due <= now:  # that time has already passed: the next such day
+        due += step
+    return due, True
 
 
-def _describe(ts: float) -> str:
+def describe_time(ts: float) -> str:
     when = datetime.fromtimestamp(ts)
     days = (when.date() - datetime.now().date()).days
-    day = {0: "today", 1: "tomorrow"}.get(days, when.strftime("%A %d %B"))
+    weekday = when.strftime("%A")
+    day = {0: f"today, {weekday},", 1: f"tomorrow, {weekday},"}.get(days, when.strftime("%A %d %B"))
     return f"{day} at {when.strftime('%I:%M %p').lstrip('0')}"
 
 
@@ -146,4 +177,4 @@ def due(now: float | None = None) -> list[dict]:
 
 
 def describe(item: dict) -> str:
-    return f"{item['kind']} '{item['message']}' {_describe(item['due'])}"
+    return f"{item['kind']} '{item['message']}' {describe_time(item['due'])}"
