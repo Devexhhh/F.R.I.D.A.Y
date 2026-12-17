@@ -28,6 +28,17 @@ def open_todos() -> list[dict]:
         return [t for t in _todos.load() if not t["done"]]
 
 
+def complete_todo_id(todo_id: str) -> dict | None:
+    """Check off one to-do by its id (used by the HUD's Done button)."""
+    with _todos.lock:
+        todos = _todos.load()
+        target = next((t for t in todos if t["id"] == todo_id and not t["done"]), None)
+        if target:
+            target["done"], target["completed"] = True, time.time()
+            _todos.save(todos)
+        return target
+
+
 def register(mcp):
 
     # --- Memory -------------------------------------------------------------------

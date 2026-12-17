@@ -28,7 +28,7 @@ A Tony Stark-inspired voice assistant. No API keys, no cloud bills and no LiveKi
 | **Chat with your files** — PDFs, Word, text and code in `Documents\FRIDAY` | *"What does my rental agreement say about the deposit?"* |
 | **Morning briefing** — time, weather, headlines, reminders, to-dos and system health | *"Good morning, Friday"* |
 | **Hindi / Hinglish** (`FRIDAY_LANGUAGE=multi`) | *"Kal subah 7 baje mujhe utha dena"*, *"मुंबई में आज मौसम कैसा है?"* |
-| **HUD dashboard**: arc reactor, live system vitals, reminders and to-dos, transcript and tool activity | opens at `http://127.0.0.1:7777/` |
+| **HUD dashboard**: arc reactor wired to live panels: models, schedule, voice pulse, system load, tool roster, activity, to-dos, memory and notes | opens at `http://127.0.0.1:7777/` |
 | **GPU speech recognition** on NVIDIA cards (e.g. RTX 3050) | automatic |
 | **Starts with Windows**, living in the system tray | `uv run friday_voice --install-startup` |
 
@@ -110,7 +110,7 @@ The first run downloads the Whisper model and the Kokoro voice (~250–600 MB) i
 
 **Talking to her:** *"Hey FRIDAY"* wakes her. For `AWAKE_SECONDS` (20) after she answers, follow-ups work without her name. *"Go to sleep"* or *"That's all"* puts her back to sleep. *"Goodbye"* shuts her down; in tray mode it only puts her to sleep, so use the tray menu's **Quit FRIDAY** to exit.
 
-**The HUD** shows her state on the arc reactor, with a dot-matrix bloom in the core while she thinks. Around it: CPU, memory, GPU and battery; upcoming reminders (timers count down) and your to-do list; the conversation; and every tool she uses. You can type to her there, press **Stop** to cut her off, and switch between the Cyan, Ember and Ice colour themes. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
+**The HUD** shows her state in the core of the arc reactor, with a dot-matrix bloom while she thinks, and node lines tying it to the panels around it. On the left: the Ollama models in memory (GPU share and when they unload), today's schedule with a live countdown, and a voice pulse (exchanges, reply time, mic and speech levels). On the right: CPU history with memory, GPU and battery; the tool roster (which groups are ready, in use, or missing a model); and a live activity log. Under the reactor sits your to-do list with **Done** and **Remind 1h** buttons. The Conversation, Memory and Notes tabs show the full transcript, everything she remembers about you, and your notes. You can type to her from the command bar, press **Stop** to cut her off, and switch between the Cyan, Blue, Ember and Ice palettes. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
 
 ---
 
@@ -222,5 +222,5 @@ Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models l
 
 ## Credits
 
-- HUD fonts: [VT323](https://fonts.google.com/specimen/VT323) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the SIL Open Font License (see `friday/hud/static/fonts/`).
+- HUD fonts: [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch), [Saira Semi Condensed](https://fonts.google.com/specimen/Saira+Semi+Condensed) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), all under the SIL Open Font License (see `friday/hud/static/fonts/`).
 - The "thinking" animation is the Prism Bloom loader from [dotmatrix](https://dotmatrix.zzzzshawn.cloud) by zzzzshawn, ported to plain JavaScript and used here as part of FRIDAY's HUD.

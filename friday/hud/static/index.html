@@ -4,169 +4,288 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>F.R.I.D.A.Y.</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2301070b' stroke='%235ce1ff' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23e9fbff'/%3E%3C/svg%3E">
-<link rel="preload" href="/fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2305080c' stroke='%233fd8f0' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23a8f2ff'/%3E%3C/svg%3E">
+<link rel="preload" href="/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/saira-semi-condensed-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   /* Fonts are bundled (SIL OFL 1.1, see fonts/OFL-*.txt) so the HUD works offline. */
-  @font-face { font-family: "VT323"; src: url("/fonts/vt323-latin.woff2") format("woff2"); font-display: swap; }
-  @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
-               font-weight: 100 800; font-display: swap; }
+  @font-face { font-family: "Chakra Petch"; src: url("/fonts/chakra-petch-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Chakra Petch"; src: url("/fonts/chakra-petch-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+  @font-face { font-family: "Saira Semi Condensed"; src: url("/fonts/saira-semi-condensed-300.woff2") format("woff2"); font-weight: 300; font-display: swap; }
+  @font-face { font-family: "Saira Semi Condensed"; src: url("/fonts/saira-semi-condensed-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Saira Semi Condensed"; src: url("/fonts/saira-semi-condensed-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
   :root {
-    --void: #01070b;
-    --glass: rgba(5, 19, 28, 0.74);
-    --ink: #d4eef8;
-    --ink-dim: #6e8f9e;
+    --void: #05080c;
+    --grid: #0f1e28;
+    --panel: rgba(7, 13, 19, 0.94);
+    --ink: #cdebf2;
+    --dim: #6a8a95;
+    --seg-off: #10222b;
     --alert: #ff5a6a;
-    --level: 0;      /* speaking loudness 0..1 */
-    --mic: 0;        /* mic loudness 0..1 */
-    --mono: "JetBrains Mono", "Cascadia Mono", Consolas, "Nirmala UI", monospace;
-    --crt: "VT323", "JetBrains Mono", Consolas, "Nirmala UI", monospace;
-    font-family: var(--mono);
+    --level: 0;   /* FRIDAY's speaking loudness 0..1 */
+    --mic: 0;     /* microphone loudness 0..1 */
+    --label: "Chakra Petch", "Bahnschrift", sans-serif;
+    --text: "Saira Semi Condensed", "Bahnschrift", "Nirmala UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Nirmala UI", monospace;
+    font-family: var(--text);
     color: var(--ink);
   }
-  /* Palettes: cyan glass (default), ember (FRIDAY's original amber), ice. */
-  [data-palette="cyan"]  { --accent: #5ce1ff; --accent-2: #1ba3c6; --core: #e9fbff; --attention: #ffcf5c; --line: rgba(92, 225, 255, 0.18); }
-  [data-palette="ember"] { --accent: #ffb547; --accent-2: #ff7a1a; --core: #fff3da; --attention: #7fe7ff; --line: rgba(255, 181, 71, 0.2); }
-  [data-palette="ice"]   { --accent: #dff4ff; --accent-2: #8fb8cc; --core: #ffffff; --attention: #ffcf5c; --line: rgba(223, 244, 255, 0.16); }
+  /* Palettes. --c: main light, --hi: brightest, --mid: secondary text, --att: needs-attention colour. */
+  [data-palette="cyan"]  { --c: #3fd8f0; --hi: #a8f2ff; --mid: #5fa8b8; --att: #ffb547; }
+  [data-palette="blue"]  { --c: #4f8dff; --hi: #bcd3ff; --mid: #6a8cc4; --att: #ffb547; }
+  [data-palette="ember"] { --c: #ffb547; --hi: #ffe2ad; --mid: #c49563; --att: #3fd8f0; }
+  [data-palette="ice"]   { --c: #cfeeff; --hi: #ffffff; --mid: #8fb2c2; --att: #ffb547; }
+  :root { --edge: color-mix(in srgb, var(--c) 22%, #0b1820); --line: color-mix(in srgb, var(--c) 16%, transparent); }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body {
-    background:
-      radial-gradient(ellipse 46% 52% at 50% 46%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 72%),
-      linear-gradient(var(--void), var(--void));
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    min-height: 100vh;
-    overflow: hidden;
-  }
-  /* blueprint grid + scanlines: the page's only textures */
-  body::before {
-    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
-    background:
-      linear-gradient(color-mix(in srgb, var(--accent) 5%, transparent) 1px, transparent 1px) 0 0 / 44px 44px,
-      linear-gradient(90deg, color-mix(in srgb, var(--accent) 5%, transparent) 1px, transparent 1px) 0 0 / 44px 44px;
-    mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, #000 30%, transparent 85%);
-  }
-  body::after {
-    content: ""; position: fixed; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.016) 0 1px, transparent 1px 3px);
-  }
-  ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  body { background: var(--void); display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--c) 35%, transparent); }
 
-  /* --- Top bar ---------------------------------------------------------------- */
-  header {
-    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 24px;
-    padding: 14px 24px 10px; border-bottom: 1px solid var(--line);
+  /* --- Top bar ------------------------------------------------------------------------- */
+  header { display: flex; align-items: stretch; gap: 26px; padding: 0 24px; height: 66px; border-bottom: 1px solid var(--edge); }
+  .brand { display: flex; flex-direction: column; justify-content: center; min-width: 150px; }
+  .brand b { font-family: var(--label); font-weight: 600; font-size: 15px; letter-spacing: 0.16em; }
+  .brand span { font-family: var(--mono); font-size: 10.5px; color: var(--dim); margin-top: 3px; }
+  nav { display: flex; align-items: stretch; }
+  nav button {
+    display: flex; align-items: center; gap: 9px; padding: 0 18px; background: none; border: 0; cursor: pointer;
+    font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
   }
-  .wordmark { font-family: var(--crt); font-size: 30px; line-height: 1; color: var(--accent); letter-spacing: 0.08em;
-              text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
-  .wordmark small { font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-dim); margin-left: 10px; }
-  .specs { display: flex; gap: 20px; font-size: 12px; color: var(--ink-dim); overflow: hidden; white-space: nowrap; }
-  .specs b { color: var(--ink); font-weight: 400; }
-  .top-right { display: flex; align-items: center; gap: 22px; }
-  .palette { display: flex; border: 1px solid var(--line); }
+  nav button svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+  nav button:hover { color: var(--ink); }
+  nav button[aria-selected="true"] { color: var(--hi); background: color-mix(in srgb, var(--c) 7%, transparent); border-bottom-color: var(--c); }
+  nav .badge { color: var(--att); font-family: var(--mono); font-size: 10px; letter-spacing: 0; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 22px; }
+  .palette { display: flex; align-items: center; gap: 4px; }
+  .palette > span { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.12em; color: var(--dim); margin-right: 8px; }
   .palette button {
-    background: none; border: 0; color: var(--ink-dim); font: inherit; font-size: 11px; padding: 5px 10px; cursor: pointer;
+    background: none; border: 0; cursor: pointer; padding: 5px 10px; display: flex; align-items: center; gap: 6px;
+    font-family: var(--label); font-weight: 600; font-size: 10.5px; letter-spacing: 0.1em; color: var(--dim);
   }
-  .palette button::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: var(--swatch); }
-  .palette button[aria-pressed="true"] { color: var(--void); background: var(--accent); }
-  .palette button[aria-pressed="true"]::before { background: var(--void); }
+  .palette button i { width: 7px; height: 7px; background: var(--sw); display: block; }
+  .palette button[aria-pressed="true"] { background: var(--hi); color: var(--void); }
   .clock { text-align: right; }
-  .clock b { display: block; font-family: var(--crt); font-weight: 400; font-size: 32px; line-height: 0.9; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .clock span { font-size: 11px; color: var(--ink-dim); }
+  .clock b { display: block; font-family: var(--mono); font-weight: 500; font-size: 19px; color: var(--ink); }
+  .clock span { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; }
 
-  /* --- Layout --------------------------------------------------------------------- */
+  /* --- Main canvas ------------------------------------------------------------------------- */
   main {
-    display: grid;
-    grid-template-columns: minmax(250px, 0.82fr) minmax(360px, 1.25fr) minmax(300px, 1fr);
-    gap: 22px; padding: 18px 24px 12px; min-height: 0;
+    position: relative; min-height: 0; padding: 22px 34px 14px;
+    background:
+      linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px;
   }
-  .col { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+  .view { display: none; height: 100%; }
+  .view.on { display: grid; }
+  #view-overview { position: relative; grid-template-columns: minmax(300px, 1fr) minmax(420px, 1.75fr) minmax(300px, 1fr); gap: 26px; }
+  .col { display: flex; flex-direction: column; gap: 20px; min-height: 0; position: relative; z-index: 1; }
+  #links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
+  #links path { fill: none; stroke: color-mix(in srgb, var(--c) 45%, transparent); stroke-width: 1; }
+  #links rect { fill: var(--c); }
+  #links text { fill: var(--dim); font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; }
 
-  /* Panels: glass with HUD corner brackets */
+  /* Panels: chamfered glass (top-right and bottom-left corners cut) */
   .panel {
-    position: relative; background: var(--glass); border: 1px solid var(--line);
-    display: flex; flex-direction: column; min-height: 0; padding: 12px 14px 12px;
-    backdrop-filter: blur(6px);
+    --cut: 14px;
+    position: relative; display: flex; flex-direction: column; min-height: 0;
+    background: var(--edge);
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
   }
-  .panel::before, .panel::after {
-    content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none;
-    border-color: var(--accent); border-style: solid; opacity: 0.85;
+  .panel::before {
+    content: ""; position: absolute; inset: 1px; background: var(--panel); z-index: 0;
+    clip-path: polygon(0 0, calc(100% - var(--cut) + 0.5px) 0, 100% calc(var(--cut) - 0.5px), 100% 100%, calc(var(--cut) - 0.5px) 100%, 0 calc(100% - var(--cut) + 0.5px));
   }
-  .panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
-  .panel::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
-  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-  .panel h2 { margin: 0; font-family: var(--crt); font-weight: 400; font-size: 23px; line-height: 1; color: var(--accent); }
-  .panel h2::before { content: "› "; color: var(--ink-dim); }
-  .tag { font-size: 11px; color: var(--ink-dim); border: 1px solid var(--line); padding: 2px 7px; white-space: nowrap; }
-  .tag.live { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-  .scroll { overflow-y: auto; min-height: 0; flex: 1; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  .empty { color: var(--ink-dim); font-size: 12.5px; line-height: 1.6; margin: 2px 0 0; }
+  .panel > * { position: relative; z-index: 1; }
+  .ph { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
+  .ph h2 { margin: 0; font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
+  .tag { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--c);
+         border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); padding: 2px 7px; white-space: nowrap; }
+  .tag.att { color: var(--att); border-color: color-mix(in srgb, var(--att) 60%, transparent); }
+  .pb { padding: 12px 18px 14px; min-height: 0; }
+  .pb.scroll { overflow-y: auto; flex: 1; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+  .foot { padding: 0 18px 12px; font-size: 12.5px; color: var(--dim); font-weight: 300; }
+  .empty { color: var(--dim); font-size: 13px; font-weight: 300; margin: 2px 0; line-height: 1.5; }
 
-  /* System vitals */
-  .vital { margin-bottom: 13px; }
-  .vital:last-child { margin-bottom: 0; }
-  .vital-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--ink-dim); }
-  .vital-row .lead { flex: 1; border-bottom: 1px dotted color-mix(in srgb, var(--ink-dim) 45%, transparent); transform: translateY(-4px); }
-  .vital-row b { font-family: var(--crt); font-weight: 400; font-size: 24px; line-height: 0.9; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .vital-row small { font-size: 11px; margin-left: -5px; }
-  .meter {
-    height: 7px; margin-top: 5px; background: color-mix(in srgb, var(--accent) 14%, transparent);
-    mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
-  }
-  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.6s ease; }
-  .meter.hot i { background: var(--attention); }
+  /* Focus panel: outer corner brackets */
+  .focus { position: relative; padding: 6px; margin: -6px; flex: 0 0 auto;
+    --b: color-mix(in srgb, var(--c) 70%, transparent);
+    background:
+      linear-gradient(var(--b), var(--b)) top left / 14px 1.5px no-repeat, linear-gradient(var(--b), var(--b)) top left / 1.5px 14px no-repeat,
+      linear-gradient(var(--b), var(--b)) top right / 14px 1.5px no-repeat, linear-gradient(var(--b), var(--b)) top right / 1.5px 14px no-repeat,
+      linear-gradient(var(--b), var(--b)) bottom left / 14px 1.5px no-repeat, linear-gradient(var(--b), var(--b)) bottom left / 1.5px 14px no-repeat,
+      linear-gradient(var(--b), var(--b)) bottom right / 14px 1.5px no-repeat, linear-gradient(var(--b), var(--b)) bottom right / 1.5px 14px no-repeat; }
+  .focus .panel { --edge: color-mix(in srgb, var(--c) 55%, #0b1820); }
 
-  /* Up next */
-  .next-list { list-style: none; margin: 0 0 12px; padding: 0; }
-  .next-list li { display: grid; grid-template-columns: 88px 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 13px; }
-  .next-list time { white-space: nowrap; font-family: var(--crt); font-size: 21px; line-height: 0.9; color: var(--attention); font-variant-numeric: tabular-nums; }
-  .next-list .kind { display: block; color: var(--ink-dim); font-size: 11px; margin-top: 2px; }
-  .todo-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-  .todo-list li { padding: 4px 0; display: flex; gap: 10px; }
-  .todo-list li::before { content: "[ ]"; color: var(--ink-dim); }
-  .sub { margin: 4px 0 6px; font-size: 11px; color: var(--ink-dim); }
+  /* Segmented bars */
+  .bar { display: flex; gap: 2px; height: 7px; margin-top: 6px; }
+  .bar i { flex: 1; background: var(--seg-off); }
+  .bar i.on { background: var(--c); }
+  .bar i.hot { background: var(--att); }
+  .bar i.mark { background: color-mix(in srgb, var(--att) 70%, #3a2a10); }
 
-  /* --- Centre: greeting + reactor ------------------------------------------------------ */
-  .core-col { align-items: center; justify-content: safe center; text-align: center; gap: 6px; }
-  .greeting { margin: 0; font-family: var(--crt); font-weight: 400; font-size: clamp(32px, 3.6vw, 50px); line-height: 1; color: var(--ink); }
-  .brief { margin: 2px 0 0; font-size: 13px; color: var(--ink-dim); min-height: 1.4em; }
-  .brief em { font-style: normal; color: var(--attention); }
-  .reactor { width: min(100%, 47vh); aspect-ratio: 1; position: relative; margin: 4px 0; }
-  .reactor svg { width: 100%; height: 100%; overflow: visible; }
-  .ring-ticks { transform-origin: 200px 200px; animation: spin 80s linear infinite; }
-  .ring-arcs  { transform-origin: 200px 200px; animation: spin 30s linear infinite reverse; }
-  .ring-dash  { transform-origin: 200px 200px; animation: spin 45s linear infinite; }
-  .mic-ring   { stroke: var(--accent); opacity: calc(0.12 + var(--mic) * 0.88); stroke-width: calc(1.5px + var(--mic) * 7px); transition: opacity .08s, stroke-width .08s; }
-  .core       { transform-origin: 200px 200px; transform: scale(calc(0.86 + var(--level) * 0.42)); transition: opacity .25s; }
-  .core-glow  { opacity: calc(0.35 + var(--level) * 0.65); }
-  .halo       { filter: blur(20px); opacity: calc(0.16 + var(--level) * 0.5); transition: opacity .25s; }
+  /* Models (left, top) */
+  .mrow { margin-bottom: 13px; }
+  .mrow:last-child { margin-bottom: 0; }
+  .mrow .top { display: flex; align-items: baseline; gap: 8px; }
+  .mrow .name { font-family: var(--label); font-weight: 600; font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .mrow .qual { font-family: var(--mono); font-size: 9.5px; color: var(--dim); text-transform: uppercase; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .mrow .name, .mrow .pct, .mrow .note { white-space: nowrap; }
+  .mrow .pct { font-family: var(--mono); font-size: 11px; color: var(--att); font-weight: 600; }
+  .mrow .pct.cool { color: var(--c); }
+  .mrow .note { font-family: var(--mono); font-size: 10px; color: var(--dim); min-width: 84px; text-align: right; }
 
-  /* Prism Bloom takes over the core while FRIDAY is working */
-  .prism-slot { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
-                opacity: 0; transition: opacity .25s; }
-  [data-state="thinking"] .prism-slot, [data-state="transcribing"] .prism-slot, [data-state="booting"] .prism-slot { opacity: 1; }
-  [data-state="thinking"] .core, [data-state="transcribing"] .core, [data-state="booting"] .core { opacity: 0; }
-  [data-state="thinking"] .ring-arcs, [data-state="transcribing"] .ring-arcs { animation-duration: 3s; }
-  [data-state="sleeping"] .reactor, [data-state="paused"] .reactor { filter: saturate(0.35) brightness(0.6); }
-  [data-state="sleeping"] .core { animation: breathe 5s ease-in-out infinite; }
-  [data-state="offline"] .reactor { filter: grayscale(1) brightness(0.38); }
-  [data-state="offline"] .ring-ticks, [data-state="offline"] .ring-arcs, [data-state="offline"] .ring-dash { animation-play-state: paused; }
+  /* Schedule */
+  .next { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 2px 0 10px; }
+  .next small { font-family: var(--label); font-weight: 500; font-size: 10px; letter-spacing: 0.14em; color: var(--dim); white-space: nowrap; }
+  .next b { font-family: var(--mono); font-weight: 500; font-size: 12.5px; color: var(--c); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sched { list-style: none; margin: 0; padding: 0; }
+  .sched li { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 10px; padding: 7px 10px; font-size: 13.5px; color: var(--ink); }
+  .sched li time { font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+  .sched li span:last-child { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.08em; color: var(--dim); text-transform: uppercase; }
+  .sched li.now { background: color-mix(in srgb, var(--c) 9%, transparent); }
+  .sched li.now time { color: var(--hi); }
+  .sched li .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Voice pulse */
+  .pulse-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+  .pulse-top b { font-family: var(--mono); font-weight: 500; font-size: 34px; line-height: 0.9; }
+  .pulse-top small { font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.14em; color: var(--dim); padding-bottom: 3px; }
+  .pulse-top canvas { flex: 1; height: 40px; min-width: 60px; }
+  .stat { margin-bottom: 11px; }
+  .stat .top { display: flex; justify-content: space-between; font-family: var(--label); font-weight: 500; font-size: 10.5px; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; }
+  .stat .top b { font-family: var(--mono); font-weight: 600; letter-spacing: 0; color: var(--c); text-transform: none; }
+  .stat .top b.att { color: var(--att); }
+  .stats-line { display: flex; flex-wrap: wrap; gap: 4px 18px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: var(--mid); text-transform: uppercase; margin-top: 4px; }
+
+  /* Centre */
+  .centre { align-items: center; text-align: center; gap: 0; }
+  .greeting { margin: 4px 0 0; font-weight: 400; font-size: clamp(30px, 2.7vw, 42px); line-height: 1.1; color: var(--ink); }
+  .greeting em { font-style: normal; color: var(--c); }
+  .brief { margin: 6px 0 0; font-weight: 300; font-size: 15.5px; color: var(--ink); min-height: 1.4em; }
+  .brief em { font-style: normal; color: var(--att); font-weight: 400; }
+  .reactor-wrap { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; padding: 8px 0 10px; }
+  .reactor { position: relative; height: 100%; aspect-ratio: 1; max-width: 100%; max-height: 520px; }
+  .reactor svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .r-ticks { transform-origin: 250px 250px; animation: spin 140s linear infinite; }
+  .r-blocks { transform-origin: 250px 250px; animation: spin 90s linear infinite; }
+  .r-dash { transform-origin: 250px 250px; animation: spin 36s linear infinite reverse; }
+  .r-text { transform-origin: 250px 250px; animation: spin 200s linear infinite reverse; }
+  .r-text text { fill: var(--dim); font-family: var(--mono); font-size: 9.5px; letter-spacing: 3.2px; }
+  .r-mic { stroke: var(--hi); opacity: calc(0.06 + var(--mic) * 0.9); stroke-width: calc(1px + var(--mic) * 6px); }
+  .r-glow { opacity: calc(0.55 + var(--level) * 0.45); transform-origin: 250px 250px; transform: scale(calc(1 + var(--level) * 0.06)); }
+  [data-state="thinking"] .r-dash, [data-state="transcribing"] .r-dash { animation-duration: 4s; }
+  [data-state="thinking"] .r-blocks, [data-state="transcribing"] .r-blocks { animation-duration: 14s; }
+  [data-state="sleeping"] .reactor, [data-state="paused"] .reactor { filter: saturate(0.4) brightness(0.62); }
+  [data-state="offline"] .reactor { filter: grayscale(1) brightness(0.42); }
+  [data-state="offline"] .reactor * { animation-play-state: paused !important; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes breathe { 50% { transform: scale(0.8); } }
 
-  .state-word { margin: 0; font-family: var(--crt); font-weight: 400; font-size: clamp(30px, 3vw, 42px); line-height: 1; color: var(--accent);
-                text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 50%, transparent); }
-  .state-hint { margin: 4px 0 0; color: var(--ink-dim); font-size: 12.5px; min-height: 1.3em; }
-  .stop {
-    margin-top: 10px; visibility: hidden; background: transparent; color: var(--accent);
-    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); padding: 6px 22px; font: inherit; font-size: 13px; cursor: pointer;
-  }
-  [data-state="speaking"] .stop, [data-state="thinking"] .stop { visibility: visible; }
-  .stop:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .core-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .core-text small { font-family: var(--label); font-weight: 500; font-size: clamp(10px, 1.1vh, 13px); letter-spacing: 0.24em; color: var(--dim); }
+  .core-text b { font-family: var(--mono); font-weight: 500; font-size: clamp(24px, 3.4vh, 38px); line-height: 1.15; color: var(--ink); margin: 4px 0 2px; }
+  .core-text span { font-family: var(--label); font-weight: 600; font-size: clamp(9px, 1vh, 11px); letter-spacing: 0.2em; color: var(--dim); text-transform: uppercase; }
+  .core-text .prism { display: none; margin: 8px 0 6px; }
+  .core-text button { pointer-events: auto; visibility: hidden; margin-top: 10px; background: transparent; cursor: pointer;
+    border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); color: var(--c); padding: 4px 14px;
+    font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.16em; }
+  .core-text button:hover { background: color-mix(in srgb, var(--c) 14%, transparent); }
+  [data-state="speaking"] .core-text button, [data-state="thinking"] .core-text button { visibility: visible; }
+  [data-state="thinking"] .core-text .prism, [data-state="transcribing"] .core-text .prism, [data-state="booting"] .core-text .prism { display: grid; }
+  [data-state="thinking"] .core-text b, [data-state="transcribing"] .core-text b, [data-state="booting"] .core-text b { display: none; }
+
+  /* Your list (centre bottom) */
+  .centre .panel { width: 100%; text-align: left; flex: 0 0 auto; }
+  .todo { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 14px; padding: 9px 10px; background: rgba(255,255,255,0.022); margin-bottom: 5px; }
+  .todo .who { font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.12em; }
+  .todo .t { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .todo .meta { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--dim); margin-top: 2px; letter-spacing: 0.04em; }
+  .todo .meta b { color: var(--att); font-weight: 500; margin-right: 8px; }
+  .todo .acts { display: flex; gap: 8px; }
+  .btn { border: 0; cursor: pointer; padding: 6px 12px; font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
+  .btn.ghost { background: #15252e; color: var(--ink); }
+  .btn.ghost:hover { background: #1d323d; }
+  .btn.solid { background: var(--c); color: var(--void); clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); }
+  .btn.solid:hover { background: var(--hi); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .list-foot { display: flex; justify-content: space-between; gap: 12px; padding: 2px 18px 12px; font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
+  .list-foot b { color: var(--c); font-weight: 600; letter-spacing: 0.12em; }
+
+  /* System load (right, top) */
+  .load-top { display: flex; align-items: baseline; gap: 12px; }
+  .load-top b { font-family: var(--mono); font-weight: 500; font-size: 34px; line-height: 1; }
+  .load-top em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--att); font-weight: 600; }
+  .load-top span { margin-left: auto; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.12em; color: var(--dim); }
+  #chart { width: 100%; height: 78px; display: block; margin: 8px 0 12px; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .trio small { display: block; font-family: var(--label); font-weight: 500; font-size: 9.5px; letter-spacing: 0.16em; color: var(--dim); }
+  .trio b { font-family: var(--mono); font-weight: 500; font-size: 14px; }
+  .trio span { font-family: var(--mono); font-size: 9.5px; color: var(--dim); margin-left: 4px; }
+
+  /* Tool roster */
+  .roster { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .roster td { padding: 5.5px 0; font-size: 13px; vertical-align: baseline; }
+  .roster td:first-child { font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; width: 92px; }
+  .roster td:nth-child(2) { color: var(--mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+  .roster td:nth-child(3) { font-family: var(--label); font-weight: 600; font-size: 9.5px; letter-spacing: 0.14em; color: color-mix(in srgb, var(--c) 70%, var(--dim)); text-transform: uppercase; width: 92px; }
+  .roster td:nth-child(3).active { color: var(--hi); }
+  .roster td:nth-child(3).att { color: var(--att); }
+  .roster td:last-child { font-family: var(--mono); font-size: 10px; color: var(--dim); text-align: right; width: 38px; }
+
+  /* Activity */
+  .feed { list-style: none; margin: 0; padding: 0; }
+  .feed li { display: grid; grid-template-columns: 62px 64px 1fr; gap: 8px; align-items: baseline; padding: 4.5px 0; }
+  .feed time { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+  .feed .who { font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.12em; color: var(--c); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .feed .t { font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .feed li.you .who { color: var(--hi); }
+  .feed li.att .t, .feed li.att .who { color: var(--att); }
+  .feed li.note .t { color: var(--dim); }
+
+  /* Other tabs */
+  .view.page { grid-template-columns: minmax(0, 980px); justify-content: center; }
+  .page .panel { height: 100%; }
+  .page .pb.scroll { padding-top: 16px; }
+  .msg { margin: 0 0 16px; max-width: 78ch; line-height: 1.55; font-size: 15.5px; }
+  .msg .who { display: block; font-family: var(--label); font-weight: 600; font-size: 10.5px; letter-spacing: 0.14em; margin-bottom: 2px; color: var(--c); }
+  .msg.you .who { color: var(--hi); }
+  .msg.note { color: var(--dim); font-size: 13px; }
+  .mem { display: grid; grid-template-columns: 1fr auto; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .mem time { font-family: var(--mono); font-size: 10.5px; color: var(--dim); white-space: nowrap; }
+  .search { width: 100%; background: rgba(255,255,255,0.03); border: 1px solid var(--line); color: var(--ink); font: inherit; font-size: 14px; padding: 9px 12px; margin-bottom: 8px; }
+
+  /* --- Footer: command line ------------------------------------------------------------------ */
+  footer { position: relative; display: grid; grid-template-columns: 1fr minmax(0, 760px) 1fr; align-items: center; gap: 24px; padding: 10px 40px 14px; }
+  footer::before, footer::after { content: ""; position: absolute; bottom: 10px; width: 26px; height: 18px; border: 0 solid var(--edge); }
+  footer::before { left: 14px; border-width: 0 0 1.5px 1.5px; }
+  footer::after { right: 14px; border-width: 0 1.5px 1.5px 0; }
+  .fmeta { display: flex; gap: 18px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+  .fmeta.r { justify-content: flex-end; }
+  .fmeta b { color: var(--ink); font-weight: 400; }
+  .fmeta .dot { display: inline-block; width: 6px; height: 6px; background: var(--alert); margin-right: 6px; vertical-align: 1px; }
+  .fmeta .dot.on { background: var(--c); box-shadow: 0 0 6px var(--c); }
+  form { display: flex; align-items: stretch; border: 1px solid var(--edge); background: var(--panel); width: 100%; }
+  form label { display: flex; align-items: center; padding: 0 4px 0 14px; font-family: var(--mono); color: var(--c); font-size: 14px; }
+  form input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 14.5px; padding: 9px 8px; caret-color: var(--c); }
+  form input:focus-visible { outline: none; }
+  form:focus-within { border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+  form input::placeholder { color: var(--dim); }
+  form .btn.solid { padding: 0 20px; }
+
+  /* --- Boot log ---------------------------------------------------------------------------------- */
+  .boot { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--void); transition: opacity .5s; }
+  .boot.done { opacity: 0; pointer-events: none; }
+  .boot-box { display: flex; gap: 26px; align-items: flex-start; font-family: var(--mono); font-size: 12.5px; }
+  .boot pre { margin: 0; font: inherit; color: var(--dim); line-height: 1.8; min-width: 40ch; white-space: pre-wrap; }
+  .boot .ok { color: var(--c); }
+  .boot .bad { color: var(--alert); }
+  .boot .title { font-family: var(--label); font-weight: 600; font-size: 18px; letter-spacing: 0.2em; color: var(--ink); margin-bottom: 4px; }
 
   /* Prism Bloom dot matrix (5x5). Ported from dotmatrix "Prism Bloom" (dotm-square-14). */
   .dmx { display: grid; grid-template-columns: repeat(5, var(--dot)); gap: var(--gap); }
@@ -179,78 +298,33 @@
             drop-shadow(0 0 calc(var(--dot) * 1.35 * var(--bloom, 0)) #9e7de8);
   }
 
-  /* Conversation & activity */
-  .msg { margin: 0 0 13px; line-height: 1.55; font-size: 14px; max-width: 64ch; }
-  .msg .who { display: block; font-size: 11px; margin-bottom: 1px; }
-  .msg.friday .who { color: var(--accent); }
-  .msg.user .who { color: var(--attention); }
-  .msg.user .who::before, .msg.friday .who::before { content: "› "; color: var(--ink-dim); }
-  .msg.note { color: var(--ink-dim); font-size: 12px; }
-  .msg.note::before { content: "// "; }
-  .act { display: grid; grid-template-columns: 54px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 12.5px; }
-  .act time { font-family: var(--crt); font-size: 19px; line-height: 0.95; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
-  .act .detail { display: block; color: var(--ink-dim); font-size: 11.5px; overflow-wrap: anywhere; margin-top: 1px; }
-  .act.reminder .what { color: var(--attention); }
-  .col-right .chat { flex: 1.7; }
-  .col-right .log { flex: 1; }
-  .col-left .vitals { flex: 0 0 auto; }
-  .col-left .next { flex: 1; }
-
-  /* --- Command line + status bar ---------------------------------------------------------- */
-  footer { padding: 0 24px 14px; }
-  form { display: flex; gap: 0; border: 1px solid var(--line); background: var(--glass); }
-  form label { display: flex; align-items: center; padding: 0 4px 0 16px; font-family: var(--crt); font-size: 26px; color: var(--accent); }
-  input {
-    flex: 1; min-width: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px;
-    border: 0; padding: 13px 10px; caret-color: var(--accent);
-  }
-  input::placeholder { color: var(--ink-dim); }
-  button.send {
-    background: var(--accent); color: var(--void); border: 0; padding: 0 26px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
-  }
-  button.send:disabled { opacity: 0.5; cursor: default; }
-  input:focus-visible { outline: none; }
-  form:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .statusbar { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 9px; font-size: 11px; color: var(--ink-dim); }
-  .statusbar b { color: var(--ink); font-weight: 400; margin-left: 6px; font-variant-numeric: tabular-nums; }
-  .statusbar .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--alert); margin-right: 6px; vertical-align: 1px; }
-  .statusbar .dot.on { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-
-  /* --- Boot log (once per page load) ------------------------------------------------------- */
-  .boot { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--void); transition: opacity .5s; }
-  .boot.done { opacity: 0; pointer-events: none; }
-  .boot-box { display: flex; gap: 26px; align-items: flex-start; font-size: 13px; }
-  .boot pre { margin: 0; font: inherit; color: var(--ink-dim); line-height: 1.75; min-width: 38ch; white-space: pre-wrap; }
-  .boot pre .ok { color: var(--accent); }
-  .boot pre .bad { color: var(--alert); }
-  .boot pre .title { font-family: var(--crt); font-size: 30px; color: var(--accent); line-height: 1.2; }
-
-  @media (max-width: 1180px) {
+  /* --- Smaller screens ---------------------------------------------------------------------------- */
+  @media (max-width: 1280px) {
     body { overflow: auto; height: auto; }
-    header { grid-template-columns: auto 1fr; }
-    .top-right { justify-self: end; }
-    .specs { display: none; }
-    main { grid-template-columns: minmax(340px, 1fr) minmax(300px, 1fr); }
-    .reactor { width: min(100%, 44vh, 380px); }
-    .col-right .panel { max-height: 300px; min-height: 180px; }
-    .col-left { grid-column: 1 / -1; flex-direction: row; order: 3; }
-    .col-left .panel { flex: 1; max-height: 300px; }
+    header { height: auto; flex-wrap: wrap; padding: 10px 18px; gap: 12px 20px; }
+    nav button { padding: 10px 12px; }
+    .palette > span { display: none; }
+    main { padding: 18px; }
+    #view-overview { grid-template-columns: 1fr 1fr; }
+    .centre { grid-column: 1 / -1; order: -1; }
+    .reactor { height: min(62vw, 460px); }
+    .col .panel { max-height: 420px; }
+    #links { display: none; }
+    footer { grid-template-columns: 1fr; padding: 10px 18px 16px; gap: 10px; }
+    footer::before, footer::after { display: none; }
+    .fmeta { flex-wrap: wrap; }
+    .fmeta.r { justify-content: flex-start; }
   }
-  @media (max-width: 820px) {
-    body { overflow: auto; height: auto; }
-    main { grid-template-columns: 1fr; }
-    .col-left { flex-direction: column; }
-    .col-right .panel { max-height: 46vh; }
-    .reactor { width: min(80vw, 340px); }
-    header { grid-template-columns: 1fr auto; padding: 12px 16px 8px; }
+  @media (max-width: 760px) {
+    #view-overview { grid-template-columns: 1fr; }
     .palette { display: none; }
-    .wordmark small { display: none; }
-    main { padding: 14px 16px; } footer { padding: 0 16px 14px; }
+    .reactor { height: min(86vw, 380px); }
+    .todo { grid-template-columns: 1fr; gap: 8px; }
+    .todo .who { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ring-ticks, .ring-arcs, .ring-dash, [data-state="sleeping"] .core { animation: none !important; }
-    .mic-ring, .meter i, .boot { transition: none; }
+    .r-ticks, .r-blocks, .r-dash, .r-text { animation: none !important; }
+    .boot { transition: none; }
   }
 </style>
 </head>
@@ -263,108 +337,174 @@
 </div>
 
 <header>
-  <div class="wordmark">F.R.I.D.A.Y.<small>local edition</small></div>
-  <div class="specs" aria-label="Models">
-    <span>Brain <b id="spec-llm">—</b></span>
-    <span>Ears <b id="spec-stt">—</b></span>
-    <span>Voice <b id="spec-tts">—</b></span>
-    <span>Eyes <b id="spec-vision">—</b></span>
-  </div>
+  <div class="brand"><b>F.R.I.D.A.Y.</b><span id="brand-sub">local edition</span></div>
+  <nav role="tablist" aria-label="Views">
+    <button role="tab" aria-selected="true" data-view="overview">
+      <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/></svg>Overview</button>
+    <button role="tab" aria-selected="false" data-view="conversation">
+      <svg viewBox="0 0 16 16"><path d="M2 3h12v8H6l-3 2.5V11H2z"/></svg>Conversation</button>
+    <button role="tab" aria-selected="false" data-view="memory">
+      <svg viewBox="0 0 16 16"><path d="M8 2 2.5 5v6L8 14l5.5-3V5z"/><path d="M2.5 5 8 8l5.5-3M8 8v6"/></svg>Memory <span class="badge" id="badge-memory"></span></button>
+    <button role="tab" aria-selected="false" data-view="notes">
+      <svg viewBox="0 0 16 16"><path d="M3 2h7l3 3v9H3z"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3"/></svg>Notes <span class="badge" id="badge-notes"></span></button>
+  </nav>
   <div class="top-right">
     <div class="palette" role="group" aria-label="Colour theme">
-      <button type="button" data-p="cyan"  style="--swatch:#5ce1ff">Cyan</button>
-      <button type="button" data-p="ember" style="--swatch:#ffb547">Ember</button>
-      <button type="button" data-p="ice"   style="--swatch:#dff4ff">Ice</button>
+      <span>PALETTE</span>
+      <button type="button" data-p="cyan" style="--sw:#3fd8f0"><i></i>CYAN</button>
+      <button type="button" data-p="blue" style="--sw:#4f8dff"><i></i>BLUE</button>
+      <button type="button" data-p="ember" style="--sw:#ffb547"><i></i>EMBER</button>
+      <button type="button" data-p="ice" style="--sw:#cfeeff"><i></i>ICE</button>
     </div>
     <div class="clock"><b id="clock">--:--:--</b><span id="date"></span></div>
   </div>
 </header>
 
 <main>
-  <div class="col col-left">
-    <section class="panel vitals" aria-label="System">
-      <div class="panel-head"><h2>System</h2><span class="tag" id="gpu-name">this PC</span></div>
-      <div class="vital"><div class="vital-row">CPU<span class="lead"></span><b id="v-cpu">--</b><small>%</small></div><div class="meter" id="m-cpu"><i></i></div></div>
-      <div class="vital"><div class="vital-row">Memory<span class="lead"></span><b id="v-ram">--</b><small id="v-ram-detail">%</small></div><div class="meter" id="m-ram"><i></i></div></div>
-      <div class="vital" id="gpu-block" hidden><div class="vital-row">GPU<span class="lead"></span><b id="v-gpu">--</b><small>%</small></div><div class="meter" id="m-gpu"><i></i></div></div>
-      <div class="vital" id="vram-block" hidden><div class="vital-row">GPU memory<span class="lead"></span><b id="v-vram">--</b><small id="v-vram-detail">GB</small></div><div class="meter" id="m-vram"><i></i></div></div>
-      <div class="vital" id="bat-block" hidden><div class="vital-row"><span id="bat-label">Battery</span><span class="lead"></span><b id="v-bat">--</b><small>%</small></div><div class="meter" id="m-bat"><i></i></div></div>
-    </section>
-    <section class="panel next" aria-label="Up next">
-      <div class="panel-head"><h2>Up next</h2><span class="tag" id="next-count">0</span></div>
-      <div class="scroll">
-        <ul class="next-list" id="reminders"></ul>
-        <p class="empty" id="reminders-empty">No reminders. Try “Remind me at 6 to stretch.”</p>
-        <p class="sub">To-do list</p>
-        <ul class="todo-list" id="todos"></ul>
-        <p class="empty" id="todos-empty">Nothing on your list.</p>
-      </div>
-    </section>
-  </div>
+  <!-- ===== Overview ===== -->
+  <section class="view on" id="view-overview" aria-label="Overview">
+    <svg id="links" aria-hidden="true"></svg>
 
-  <section class="col core-col" aria-label="FRIDAY status">
-    <h1 class="greeting" id="greeting">Hello.</h1>
-    <p class="brief" id="brief"></p>
-    <div class="reactor" aria-hidden="true">
-      <svg viewBox="0 0 400 400">
-        <defs>
-          <radialGradient id="coreGrad">
-            <stop offset="0" stop-color="var(--core)"/>
-            <stop offset="0.5" stop-color="var(--accent)" stop-opacity="0.7"/>
-            <stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-        <circle class="halo" cx="200" cy="200" r="118" fill="var(--accent)"/>
-        <g class="ring-ticks" stroke="var(--accent)" stroke-opacity="0.5"></g>
-        <circle cx="200" cy="200" r="162" fill="none" stroke="var(--accent)" stroke-opacity="0.1" stroke-width="14"/>
-        <circle class="ring-arcs" cx="200" cy="200" r="162" fill="none" stroke="var(--accent)" stroke-opacity="0.75" stroke-width="14"
-                stroke-dasharray="120 34 52 34 190 34 70 34 150 34 64 34 134 34"/>
-        <circle class="mic-ring" cx="200" cy="200" r="141" fill="none"/>
-        <circle class="ring-dash" cx="200" cy="200" r="127" fill="none" stroke="var(--accent)" stroke-opacity="0.5" stroke-width="2" stroke-dasharray="2 7"/>
-        <circle cx="200" cy="200" r="114" fill="none" stroke="var(--accent)" stroke-opacity="0.3" stroke-width="1"/>
-        <g class="coils" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-opacity="0.8"></g>
-        <circle cx="200" cy="200" r="66" fill="rgba(1,7,11,0.88)" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="2"/>
-        <g class="core">
-          <circle class="core-glow" cx="200" cy="200" r="58" fill="url(#coreGrad)"/>
-          <circle cx="200" cy="200" r="21" fill="var(--core)"/>
-        </g>
-      </svg>
-      <div class="prism-slot"><div class="dmx" id="core-prism" style="--dot: clamp(7px, 1.5vh, 11px); --gap: clamp(5px, 1vh, 8px);"></div></div>
+    <div class="col" id="col-left">
+      <section class="panel" id="p-models" aria-label="Models">
+        <div class="ph"><h2>Models</h2><span class="tag" id="models-tag">--</span></div>
+        <div class="pb" id="models"><p class="empty">Checking Ollama…</p></div>
+        <div class="foot" id="models-foot"></div>
+      </section>
+      <section class="panel" id="p-schedule" aria-label="Today and schedule" style="flex: 1;">
+        <div class="ph"><h2>Today / Schedule</h2><span class="tag" id="sched-tag">clear</span></div>
+        <div class="pb scroll">
+          <div class="next"><small>NEXT UP</small><b id="next-up">Nothing scheduled</b></div>
+          <ul class="sched" id="sched"></ul>
+          <p class="empty" id="sched-empty">No reminders. Try “Remind me at 6 to stretch.”</p>
+        </div>
+        <div class="foot" id="sched-foot"></div>
+      </section>
+      <section class="panel" id="p-pulse" aria-label="Voice pulse">
+        <div class="ph"><h2>Voice pulse</h2><span class="tag" id="pulse-tag">offline</span></div>
+        <div class="pb">
+          <div class="pulse-top"><b id="turns">0</b><small>EXCHANGES</small><canvas id="wave" aria-hidden="true"></canvas></div>
+          <div class="stat"><div class="top">Last reply<b id="s-reply">--</b></div><div class="bar" id="b-reply"></div></div>
+          <div class="stat"><div class="top">Microphone<b id="s-mic">--</b></div><div class="bar" id="b-mic"></div></div>
+          <div class="stat"><div class="top">Speech output<b id="s-out">--</b></div><div class="bar" id="b-out"></div></div>
+          <div class="stats-line"><span>Tools <b id="s-tools">0</b></span><span>Avg reply <b id="s-avg">--</b></span><span>Interrupts <b id="s-int">0</b></span></div>
+        </div>
+      </section>
     </div>
-    <h2 class="state-word" id="state-word">Connecting</h2>
-    <p class="state-hint" id="state-hint">Waiting for FRIDAY to come online.</p>
-    <button class="stop" id="stop" type="button">Stop</button>
+
+    <div class="col centre" id="col-centre">
+      <h1 class="greeting" id="greeting">Hello.</h1>
+      <p class="brief" id="brief"></p>
+      <div class="reactor-wrap">
+        <div class="reactor" id="reactor" aria-hidden="true">
+          <svg viewBox="0 0 500 500" id="reactor-svg">
+            <defs>
+              <radialGradient id="glass" cx="50%" cy="45%" r="60%">
+                <stop offset="0" stop-color="color-mix(in srgb, var(--c) 18%, #0a1820)"/>
+                <stop offset="0.7" stop-color="#08131a"/>
+                <stop offset="1" stop-color="#050b10"/>
+              </radialGradient>
+              <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
+              <path id="ring-path" d="M250,250 m0,-236 a236,236 0 1,1 0,472 a236,236 0 1,1 0,-472"/>
+            </defs>
+            <g class="r-text"><text><textPath href="#ring-path" id="ring-text"></textPath></text></g>
+            <g class="r-ticks" stroke="var(--c)" stroke-opacity="0.45"></g>
+            <g class="r-blocks"></g>
+            <circle cx="250" cy="250" r="160" fill="none" stroke="var(--c)" stroke-opacity="0.22" stroke-width="1"/>
+            <circle class="r-mic" cx="250" cy="250" r="150" fill="none"/>
+            <circle class="r-dash" cx="250" cy="250" r="137" fill="none" stroke="var(--c)" stroke-width="7" stroke-dasharray="20 11"/>
+            <circle cx="250" cy="250" r="121" fill="none" stroke="var(--c)" stroke-opacity="0.25" stroke-width="1"/>
+            <g class="r-glow">
+              <circle cx="250" cy="250" r="108" fill="none" stroke="var(--c)" stroke-opacity="0.55" stroke-width="5" filter="url(#soft)"/>
+              <circle cx="250" cy="250" r="106" fill="url(#glass)" stroke="color-mix(in srgb, var(--c) 60%, transparent)" stroke-width="2"/>
+            </g>
+            <circle cx="250" cy="250" r="97" fill="none" stroke="var(--c)" stroke-opacity="0.18" stroke-width="1"/>
+          </svg>
+          <div class="core-text">
+            <small>CORE STATE</small>
+            <b id="core-word">--</b>
+            <div class="prism"><div class="dmx" id="core-prism" style="--dot: clamp(6px, 1.05vh, 10px); --gap: clamp(4px, 0.7vh, 7px);"></div></div>
+            <span id="core-hint">Connecting</span>
+            <button type="button" id="stop">STOP</button>
+          </div>
+        </div>
+      </div>
+      <section class="panel" id="p-list" aria-label="Your list">
+        <div class="ph"><h2>Your list</h2><span class="tag att" id="list-tag">0 open</span></div>
+        <div class="pb" id="todos"><p class="empty">Nothing on your list. Say “Add buy milk to my list.”</p></div>
+        <div class="list-foot"><span id="list-more"></span><b>SAY “ADD … TO MY LIST”</b></div>
+      </section>
+    </div>
+
+    <div class="col" id="col-right">
+      <div class="focus" id="p-load-wrap">
+        <section class="panel" id="p-load" aria-label="System load">
+          <div class="ph"><h2>System load</h2><span class="tag" id="load-tag">--</span></div>
+          <div class="pb">
+            <div class="load-top"><b id="cpu-now">--%</b><em id="cpu-delta"></em><span id="cpu-label">CPU</span></div>
+            <svg id="chart" viewBox="0 0 300 78" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="var(--c)" stop-opacity="0.32"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/>
+              </linearGradient></defs>
+              <path id="chart-area" fill="url(#area)"/><path id="chart-line" fill="none" stroke="var(--c)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <div class="trio">
+              <div><small>MEMORY</small><b id="t-ram">--</b><span id="t-ram-d"></span></div>
+              <div><small>GPU</small><b id="t-gpu">--</b><span id="t-gpu-d"></span></div>
+              <div><small id="t-third-l">BATTERY</small><b id="t-third">--</b><span id="t-third-d"></span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section class="panel" id="p-roster" aria-label="Tool roster" style="flex: 1.1;">
+        <div class="ph"><h2>Tool roster</h2><span class="tag" id="roster-tag">--</span></div>
+        <div class="pb scroll"><table class="roster"><tbody id="roster"></tbody></table></div>
+      </section>
+      <section class="panel" id="p-activity" aria-label="Activity" style="flex: 1;">
+        <div class="ph"><h2>Activity</h2><span class="tag" id="act-tag">live</span></div>
+        <div class="pb scroll" id="feed-box"><ul class="feed" id="feed"></ul><p class="empty" id="feed-empty">What you say, what she answers and every tool she uses shows up here.</p></div>
+      </section>
+    </div>
   </section>
 
-  <div class="col col-right">
-    <section class="panel chat" aria-label="Conversation">
-      <div class="panel-head"><h2>Conversation</h2><span class="tag live" id="link-tag">linking</span></div>
-      <div class="scroll" id="transcript" aria-live="polite">
-        <p class="empty" id="transcript-empty">What you say and what FRIDAY answers shows up here.</p>
+  <!-- ===== Conversation ===== -->
+  <section class="view page" id="view-conversation" aria-label="Conversation">
+    <section class="panel">
+      <div class="ph"><h2>Conversation</h2><span class="tag" id="conv-tag">this session</span></div>
+      <div class="pb scroll" id="transcript" aria-live="polite"><p class="empty" id="transcript-empty">What you say and what FRIDAY answers shows up here.</p></div>
+    </section>
+  </section>
+
+  <!-- ===== Memory ===== -->
+  <section class="view page" id="view-memory" aria-label="Memory">
+    <section class="panel">
+      <div class="ph"><h2>Long-term memory</h2><span class="tag" id="mem-tag">--</span></div>
+      <div class="pb scroll">
+        <input class="search" id="mem-search" placeholder="Filter memories" aria-label="Filter memories">
+        <div id="mem-list"></div>
+        <p class="empty" id="mem-empty">Nothing saved yet. Tell her something about you, like “My sister's birthday is on 3 March.”</p>
       </div>
     </section>
-    <section class="panel log" aria-label="Activity">
-      <div class="panel-head"><h2>Activity</h2><span class="tag" id="act-count">0 actions</span></div>
-      <div class="scroll" id="activity">
-        <p class="empty" id="activity-empty">Tools FRIDAY uses and reminders she gives appear here.</p>
-      </div>
+  </section>
+
+  <!-- ===== Notes ===== -->
+  <section class="view page" id="view-notes" aria-label="Notes">
+    <section class="panel">
+      <div class="ph"><h2>Notes</h2><span class="tag" id="notes-tag">--</span></div>
+      <div class="pb scroll"><div id="notes-list"></div>
+        <p class="empty" id="notes-empty">No notes yet. Say “Note that the router password is on the box.”</p></div>
     </section>
-  </div>
+  </section>
 </main>
 
 <footer>
+  <div class="fmeta"><span><i class="dot" id="link-dot"></i><b id="f-link">offline</b></span><span>Uptime <b id="f-uptime">--</b></span></div>
   <form id="cmd" autocomplete="off">
-    <label for="cmd-input" aria-label="Command">›</label>
+    <label for="cmd-input" aria-label="Command">&gt;</label>
     <input id="cmd-input" placeholder="Type to FRIDAY, or just say “Hey FRIDAY”" maxlength="2000">
-    <button class="send" type="submit" id="send">Send</button>
+    <button class="btn solid" type="submit" id="send">SEND</button>
   </form>
-  <div class="statusbar">
-    <span><i class="dot" id="link-dot"></i>Link<b id="sb-link">offline</b></span>
-    <span>Uptime<b id="sb-uptime">--</b></span>
-    <span>Memories<b id="sb-memories">--</b></span>
-    <span>Wake word<b id="sb-wake">--</b></span>
-    <span>Language<b id="sb-lang">--</b></span>
-  </div>
+  <div class="fmeta r"><span><b id="f-tools">--</b> tools</span><span>Local node</span></div>
 </footer>
 
 <script>
@@ -373,41 +513,84 @@
   const TITLE = "__FRIDAY_TITLE__";
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
+  const ns = "http://www.w3.org/2000/svg";
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let wakeWord = true, online = false, status = null, overview = null;
+  const now = () => Date.now() / 1000;
+  let online = false, status = null, overview = null, wakeWord = true;
 
-  // --- palette ---------------------------------------------------------------------
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const ago = (ts) => {
+    const s = Math.max(0, now() - ts);
+    return s < 60 ? `${Math.floor(s)}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
+  };
+  const hms = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  const hm = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  function left(sec) {
+    if (sec <= 0) return "now";
+    const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+    return d ? `${d}d ${h}h` : h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m ${String(s).padStart(2, "0")}s`;
+  }
+
+  // --- palette -----------------------------------------------------------------------------
   function setPalette(p) {
     root.dataset.palette = p;
     document.querySelectorAll(".palette button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === p)));
     try { localStorage.setItem("friday-palette", p); } catch {}
   }
-  let saved = "cyan";
-  try { saved = localStorage.getItem("friday-palette") || "cyan"; } catch {}
-  setPalette(["cyan", "ember", "ice"].includes(saved) ? saved : "cyan");
   document.querySelectorAll(".palette button").forEach((b) => b.addEventListener("click", () => setPalette(b.dataset.p)));
 
-  // --- reactor geometry ---------------------------------------------------------------
-  const ns = "http://www.w3.org/2000/svg";
-  const ticks = document.querySelector(".ring-ticks");
-  for (let i = 0; i < 90; i++) {
-    const a = (i / 90) * Math.PI * 2, long = i % 5 === 0;
-    const r1 = 178, r2 = long ? 192 : 184;
-    const l = document.createElementNS(ns, "line");
-    l.setAttribute("x1", 200 + r1 * Math.cos(a)); l.setAttribute("y1", 200 + r1 * Math.sin(a));
-    l.setAttribute("x2", 200 + r2 * Math.cos(a)); l.setAttribute("y2", 200 + r2 * Math.sin(a));
-    l.setAttribute("stroke-width", long ? 2.2 : 1);
-    ticks.appendChild(l);
+  // --- tabs -----------------------------------------------------------------------------------
+  let view = "overview";
+  function showView(v) {
+    view = v;
+    document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === v)));
+    document.querySelectorAll(".view").forEach((s) => s.classList.toggle("on", s.id === `view-${v}`));
+    if (v === "memory") loadMemory();
+    if (v === "notes") loadNotes();
+    if (v === "conversation") { const t = $("transcript"); t.scrollTop = t.scrollHeight; }
+    if (v === "overview") requestAnimationFrame(drawLinks);
   }
-  const coils = document.querySelector(".coils");
-  for (let i = 0; i < 10; i++) {
-    const r = document.createElementNS(ns, "rect");
-    r.setAttribute("x", 189); r.setAttribute("y", 82); r.setAttribute("width", 22); r.setAttribute("height", 24);
-    r.setAttribute("rx", 2); r.setAttribute("transform", `rotate(${i * 36} 200 200)`);
-    coils.appendChild(r);
-  }
+  document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
 
-  // --- Prism Bloom loader --------------------------------------------------------------
+  // --- reactor geometry -------------------------------------------------------------------------
+  const pt = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [250 + r * Math.cos(a), 250 + r * Math.sin(a)]; };
+  function arcPath(r, a0, a1) {
+    const [x0, y0] = pt(r, a0), [x1, y1] = pt(r, a1);
+    return `M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`;
+  }
+  (function buildReactor() {
+    const ticks = document.querySelector(".r-ticks");
+    for (let i = 0; i < 144; i++) {
+      const long = i % 6 === 0, [x1, y1] = pt(206, i * 2.5), [x2, y2] = pt(long ? 222 : 214, i * 2.5);
+      const l = document.createElementNS(ns, "line");
+      l.setAttribute("x1", x1); l.setAttribute("y1", y1); l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+      l.setAttribute("stroke-width", long ? 1.6 : 0.8);
+      ticks.appendChild(l);
+    }
+    // thick block ring: irregular segments, two bright "pole" blocks at 3 and 9 o'clock
+    const blocks = document.querySelector(".r-blocks");
+    const segs = [[-28, 2, 0], [6, 36, 0], [40, 64, 0], [76, 104, 1], [116, 140, 0], [144, 176, 0], [184, 214, 0],
+                  [218, 244, 0], [256, 284, 1], [296, 322, 0]];
+    segs.forEach(([a0, a1, bright]) => {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", arcPath(184, a0, a1));
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", bright ? "var(--hi)" : "var(--c)");
+      p.setAttribute("stroke-opacity", bright ? "0.95" : "0.42");
+      p.setAttribute("stroke-width", bright ? "30" : "24");
+      blocks.appendChild(p);
+    });
+  })();
+  function setRingText() {
+    const parts = ["F.R.I.D.A.Y. CORE"];
+    if (status && status.groups) parts.push(...Object.keys(status.groups).map((g) => g.toUpperCase()));
+    parts.push(status ? status.model.toUpperCase() : "OLLAMA", "LOCAL NODE");
+    const line = parts.join(" // ") + " // ";
+    $("ring-text").textContent = line.repeat(Math.max(1, Math.ceil(150 / line.length)));
+  }
+  setRingText();
+
+  // --- Prism Bloom loader ----------------------------------------------------------------------
   // A port of the "Prism Bloom" dot-matrix loader (dotm-square-14) from dotmatrix
   // (https://dotmatrix.zzzzshawn.cloud, github.com/zzzzshawn/matrix), used here as part of FRIDAY's HUD.
   const PRISM_MASKS = [
@@ -418,23 +601,21 @@
   ];
   const PRISM_SEQUENCE = [0, 1, 2, 3, 2, 1];
   const PRISM_OPACITY = { x: 1, o: 0.52, ".": 0.08 };
-  function prismBloom(el, speed = 1.25) {
+  function prismBloom(host, speed = 1.25) {
     const dots = [];
     for (let i = 0; i < 25; i++) {
-      const d = document.createElement("span");
-      const row = Math.floor(i / 5), col = i % 5;
-      // one gradient across the whole matrix: each dot shows its own slice of it
+      const d = document.createElement("span"), row = Math.floor(i / 5), col = i % 5;
       d.style.backgroundPosition = `calc(-${col} * (var(--dot) + var(--gap))) calc(-${row} * (var(--dot) + var(--gap)))`;
-      el.appendChild(d); dots.push(d);
+      host.appendChild(d); dots.push(d);
     }
-    el.style.setProperty("--span", "calc(5 * var(--dot) + 4 * var(--gap))");
+    host.style.setProperty("--span", "calc(5 * var(--dot) + 4 * var(--gap))");
     let step = 0, timer = null;
     const paint = () => {
       const mask = PRISM_MASKS[PRISM_SEQUENCE[step]];
       dots.forEach((d, i) => {
         const op = PRISM_OPACITY[mask[i]] ?? 0.08;
         d.style.opacity = op;
-        d.style.setProperty("--bloom", Math.max(0, (op - 0.6) / 0.4).toFixed(2));  // bloom from opacity 0.6 up
+        d.style.setProperty("--bloom", Math.max(0, (op - 0.6) / 0.4).toFixed(2));
       });
     };
     paint();
@@ -447,103 +628,325 @@
   const corePrism = prismBloom($("core-prism"));
   const bootPrism = prismBloom($("boot-prism"), 1.6);
 
-  // --- state -------------------------------------------------------------------------------
+  // --- node lines (panel → reactor) -----------------------------------------------------------------
+  function drawLinks() {
+    const svg = $("links"), host = $("view-overview");
+    if (view !== "overview" || getComputedStyle(svg).display === "none") return;
+    const hb = host.getBoundingClientRect(), rb = $("reactor").getBoundingClientRect();
+    if (!rb.width) return;
+    const cx = rb.left + rb.width / 2 - hb.left, cy = rb.top + rb.height / 2 - hb.top, R = rb.width * 0.47;
+    const at = (deg, r = R) => [cx + r * Math.cos((deg - 90) * Math.PI / 180), cy + r * Math.sin((deg - 90) * Math.PI / 180)];
+    const out = [];
+    const node = (x, y, s = 5) => out.push(`<rect x="${(x - s / 2).toFixed(1)}" y="${(y - s / 2).toFixed(1)}" width="${s}" height="${s}"/>`);
+    const link = (panelId, side, label, deg) => {
+      const pb = $(panelId).getBoundingClientRect();
+      if (!pb.height) return;
+      const y = pb.top - hb.top + 26;
+      const x0 = side === "left" ? pb.right - hb.left : pb.left - hb.left;
+      const [nx, ny] = at(deg);
+      const run = Math.max(30, Math.abs(nx - x0) - Math.abs(ny - y) * 0.9);
+      const x1 = side === "left" ? x0 + run : x0 - run;
+      out.push(`<path d="M${x0.toFixed(1)},${y.toFixed(1)} H${x1.toFixed(1)} L${nx.toFixed(1)},${ny.toFixed(1)}"/>`);
+      node(nx, ny);
+      const tx = side === "left" ? x0 + 14 : x0 - 14;
+      out.push(`<text x="${tx.toFixed(1)}" y="${(y - 7).toFixed(1)}" text-anchor="${side === "left" ? "start" : "end"}">${label}</text>`);
+    };
+    link("p-models", "left", "MODELS", 306);
+    link("p-pulse", "left", "PULSE", 248);
+    link("p-load", "right", "LOAD", 54);
+    link("p-roster", "right", "TOOLS", 112);
+    // the list panel hangs off the bottom of the reactor
+    const lb = $("p-list").getBoundingClientRect();
+    if (lb.height) {
+      const top = lb.top - hb.top;
+      [[0.18, 214], [0.82, 146]].forEach(([f, deg]) => {
+        const x = lb.left - hb.left + lb.width * f, [nx, ny] = at(deg);
+        out.push(`<path d="M${x.toFixed(1)},${top.toFixed(1)} V${(top - 12).toFixed(1)} L${nx.toFixed(1)},${ny.toFixed(1)}"/>`);
+        node(nx, ny); node(x, top - 1, 4);
+      });
+      if (top - (cy + R + 9) > 4) {
+        node(cx, cy + R + 6, 6);
+        out.push(`<path d="M${cx.toFixed(1)},${(cy + R + 9).toFixed(1)} V${top.toFixed(1)}"/>`);
+      }
+    }
+    svg.innerHTML = out.join("");
+  }
+  new ResizeObserver(() => requestAnimationFrame(drawLinks)).observe($("view-overview"));
+  addEventListener("resize", () => requestAnimationFrame(drawLinks));
+
+  // --- segmented bars -----------------------------------------------------------------------------------
+  function bar(id, pct, { hotAt = 85, mark = null, segs = 28 } = {}) {
+    const b = $(id);
+    if (!b) return;
+    if (b.children.length !== segs) { b.textContent = ""; for (let i = 0; i < segs; i++) b.appendChild(el("i")); }
+    const v = Math.max(0, Math.min(100, pct || 0)), n = Math.round((v / 100) * segs);
+    const m = mark == null ? -1 : Math.min(segs - 1, Math.max(0, Math.round((mark / 100) * segs) - 1));
+    [...b.children].forEach((s, i) => { s.className = i < n ? (v >= hotAt ? "hot" : "on") : i === m ? "mark" : ""; });
+  }
+
+  // --- state ---------------------------------------------------------------------------------------------
   const STATES = {
-    offline:      ["Offline", "FRIDAY isn't running. Start her with: uv run friday_voice"],
-    booting:      ["Booting", "Loading models…"],
-    sleeping:     ["Asleep", "Say “Hey FRIDAY” to wake her."],
-    listening:    ["Listening", "Go ahead, I'm listening."],
-    transcribing: ["Hearing you", "Turning your words into text…"],
-    thinking:     ["Thinking", "Working on it…"],
-    speaking:     ["Speaking", "Say “stop” or “wait” to interrupt."],
-    paused:       ["Paused", "Listening is paused from the tray menu."],
+    offline:      ["OFFLINE", "Start her: uv run friday_voice"],
+    booting:      ["BOOTING", "Loading models"],
+    sleeping:     ["ASLEEP", "Say “Hey FRIDAY”"],
+    listening:    ["LISTENING", "Go ahead"],
+    transcribing: ["HEARING", "Turning words into text"],
+    thinking:     ["THINKING", "Working on it"],
+    speaking:     ["SPEAKING", "Say “stop” to interrupt"],
+    paused:       ["PAUSED", "Paused from the tray"],
   };
   const WORKING = new Set(["thinking", "transcribing", "booting"]);
+  let state = "offline";
   function setState(s) {
+    state = s;
     document.body.dataset.state = s;
-    const [word, hint] = STATES[s] || [s, ""];
-    $("state-word").textContent = word;
-    $("state-hint").textContent = (s === "listening" && !wakeWord) ? "Type below, or speak if voice mode is on." : hint;
+    const [word, hint] = STATES[s] || [s.toUpperCase(), ""];
+    $("core-word").textContent = word;
+    $("core-hint").textContent = s === "listening" && !wakeWord ? "Type or speak" : hint;
     WORKING.has(s) ? corePrism.start() : corePrism.stop();
     setLink(s !== "offline");
+    const tag = $("pulse-tag");
+    tag.textContent = s === "offline" ? "offline" : status && !status.voice ? "typing mode" : word.toLowerCase();
+    tag.classList.toggle("att", s === "offline" || s === "paused");
+    if (s === "listening" || s === "sleeping") activeGroups.clear();
+    renderRoster();
   }
   function setLink(on) {
     online = on;
     $("link-dot").classList.toggle("on", on);
-    $("sb-link").textContent = on ? "online" : "offline";
-    $("link-tag").textContent = on ? "live" : "offline";
+    $("f-link").textContent = on ? "online" : "offline";
   }
 
-  // --- loudness animation ------------------------------------------------------------------
-  let env = [], envFps = 20, envStart = 0, mic = 0, micTarget = 0;
-  function frame(now) {
-    let level = 0;
+  // --- loudness, waveform --------------------------------------------------------------------------------
+  let env = [], envFps = 20, envStart = 0, mic = 0, micTarget = 0, level = 0, blip = 0;
+  const wave = $("wave"), wctx = wave.getContext("2d"), WAVE_N = 90, wavePts = new Array(WAVE_N).fill(0);
+  let lastWave = 0, waveT = 0;
+  const BLIP = [0, 0.35, -0.25, 0.95, -0.55, 0.2];
+  function drawWave(t) {
+    if (t - lastWave < 40) return;
+    lastWave = t; waveT += 1;
+    const dpr = devicePixelRatio || 1, w = wave.clientWidth, h = wave.clientHeight;
+    if (!w) return;
+    if (wave.width !== Math.round(w * dpr)) { wave.width = Math.round(w * dpr); wave.height = Math.round(h * dpr); }
+    // heartbeat-style trace: real mic / speech loudness, plus a beat for every exchange or tool call
+    let v = Math.max(mic, level) * 0.9;
+    if (blip > 0) { v += BLIP[BLIP.length - blip] || 0; blip -= 1; }
+    v += Math.sin(waveT / 3) * 0.015;
+    wavePts.push(v); wavePts.shift();
+    const c = getComputedStyle(root).getPropertyValue("--c").trim() || "#3fd8f0";
+    wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    wctx.clearRect(0, 0, w, h);
+    wctx.strokeStyle = c; wctx.lineWidth = 1.4; wctx.shadowColor = c; wctx.shadowBlur = 6;
+    wctx.beginPath();
+    wavePts.forEach((p, i) => {
+      const x = (i / (WAVE_N - 1)) * w, y = h / 2 - Math.max(-1, Math.min(1, p)) * (h / 2 - 2);
+      i ? wctx.lineTo(x, y) : wctx.moveTo(x, y);
+    });
+    wctx.stroke();
+  }
+  function frame(t) {
+    level = 0;
     if (env.length) {
-      const i = Math.floor(((now - envStart) / 1000) * envFps);
-      if (i < env.length) level = Math.min(1, env[i] * 5);
-      else env = [];
+      const i = Math.floor(((t - envStart) / 1000) * envFps);
+      if (i < env.length) level = Math.min(1, env[i] * 5); else env = [];
     }
     mic += (micTarget - mic) * 0.25; micTarget *= 0.92;
     root.style.setProperty("--level", level.toFixed(3));
     root.style.setProperty("--mic", mic.toFixed(3));
+    if (view === "overview") drawWave(t);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+  setInterval(() => {
+    const voice = status && status.voice, muted = status && status.tts === "Off";
+    $("s-mic").textContent = !status ? "--" : voice ? `${Math.round(mic * 100)}%` : "typing mode";
+    $("s-out").textContent = !status ? "--" : muted ? "muted" : `${Math.round(level * 100)}%`;
+    bar("b-mic", mic * 100, { hotAt: 101 }); bar("b-out", level * 100, { hotAt: 101 });
+  }, 120);
 
-  // --- greeting -------------------------------------------------------------------------------
+  // --- session stats ----------------------------------------------------------------------------------------
+  let turns = 0, tools = 0, interrupts = 0, askedAt = null; const replies = [];
+  function renderStats() {
+    $("turns").textContent = turns;
+    $("s-tools").textContent = tools; $("s-int").textContent = interrupts;
+    const last = replies[replies.length - 1];
+    $("s-reply").textContent = last == null ? "--" : `${last.toFixed(1)} s`;
+    $("s-reply").classList.toggle("att", last != null && last > 8);
+    bar("b-reply", last == null ? 0 : (last / 12) * 100, { hotAt: 67 });
+    $("s-avg").textContent = replies.length ? `${(replies.reduce((a, b) => a + b, 0) / replies.length).toFixed(1)}s` : "--";
+  }
+  renderStats();
+
+  // --- greeting ----------------------------------------------------------------------------------------------
   function greet() {
     const h = new Date().getHours();
-    const line = h >= 22 || h < 4 ? `Up late, ${TITLE}.` : h < 12 ? `Good morning, ${TITLE}.`
-               : h < 17 ? `Good afternoon, ${TITLE}.` : `Good evening, ${TITLE}.`;
-    $("greeting").textContent = line;
+    const g = h >= 22 || h < 4 ? "Up late, " : h < 12 ? "Good morning, " : h < 17 ? "Good afternoon, " : "Good evening, ";
+    const box = $("greeting"); box.textContent = g;
+    box.appendChild(el("em", null, `${TITLE}.`));
   }
   function renderBrief() {
     const box = $("brief"); box.textContent = "";
     if (!overview) return;
     const today = new Date().toDateString();
     const r = overview.reminders.filter((x) => new Date(x.due * 1000).toDateString() === today).length;
-    const t = overview.todos.length;
-    if (!r && !t) { box.textContent = "Nothing scheduled. Your list is clear."; return; }
+    const t = overview.todos.length, m = overview.memories || 0;
+    box.append(`${m} ${m === 1 ? "memory" : "memories"} on file. `);
+    if (!r && !t) { box.append("Nothing scheduled, and your list is clear."); return; }
     const parts = [];
     if (r) parts.push(`${r} ${r === 1 ? "reminder" : "reminders"} today`);
     if (t) parts.push(`${t} open ${t === 1 ? "to-do" : "to-dos"}`);
     box.append("You have ");
-    parts.forEach((p, i) => {
-      if (i) box.append(" and ");
-      const em = document.createElement("em"); em.textContent = p; box.append(em);
-    });
+    parts.forEach((p, i) => { if (i) box.append(" and "); box.appendChild(el("em", null, p)); });
     box.append(".");
   }
 
-  // --- transcript & activity ------------------------------------------------------------------
-  const clock = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  let lastFriday = null, lastFridayTs = 0, actions = 0;
-
-  function addMsg(kind, text, ts) {
-    $("transcript-empty")?.remove();
-    const box = $("transcript");
-    if (kind === "friday" && lastFriday && ts - lastFridayTs < 12) {
-      lastFriday.querySelector(".text").textContent += " " + text;   // same reply, keep one block
+  // --- panels --------------------------------------------------------------------------------------------------
+  function renderModels() {
+    if (!overview) return;
+    const box = $("models"); box.textContent = "";
+    const models = overview.models, tag = $("models-tag");
+    if (models == null) {
+      tag.textContent = "ollama offline"; tag.classList.add("att");
+      box.appendChild(el("p", "empty", "Can't reach Ollama. Open the Ollama app or run ollama serve."));
     } else {
-      const p = document.createElement("p");
-      p.className = `msg ${kind}`;
-      if (kind !== "note") {
-        const who = document.createElement("span");
-        who.className = "who";
-        who.textContent = kind === "friday" ? "FRIDAY" : "You";
-        p.appendChild(who);
-      }
-      const t = document.createElement("span");
-      t.className = "text"; t.textContent = text;
-      p.appendChild(t);
-      box.appendChild(p);
-      while (box.children.length > 200) box.firstChild.remove();
-      lastFriday = kind === "friday" ? p : null;
+      tag.classList.remove("att");
+      tag.textContent = `${models.length} loaded`;
+      if (!models.length) box.appendChild(el("p", "empty", "No models in memory. They load on first use."));
+      models.forEach((m, i) => {
+        const [base, variant] = m.name.split(":");
+        const row = el("div", "mrow"), top = el("div", "top");
+        top.append(el("span", "name", base), el("span", "qual", `${variant ? variant + " " : ""}${m.size_gb.toFixed(1)} GB`));
+        const pct = el("span", "pct", `${m.gpu_share}% GPU`); if (m.gpu_share >= 100) pct.classList.add("cool");
+        top.append(pct, el("span", "note", m.expires ? `unloads ${left(m.expires - now())}` : "pinned"));
+        const b = el("div", "bar"); b.id = `mbar-${i}`;
+        row.append(top, b); box.appendChild(row);
+        bar(b.id, m.gpu_share, { hotAt: 101 });
+      });
     }
-    if (kind === "friday") lastFridayTs = ts;
-    box.scrollTop = box.scrollHeight;
+    $("models-foot").textContent = status
+      ? `> Ears ${status.stt || "off (typing mode)"}. Voice ${status.tts === "Off" ? "muted" : status.tts}. Eyes ${status.vision}.` : "";
   }
 
+  function reminderLabel(r) {
+    const label = { timer: "Timer", alarm: "Alarm", reminder: "Reminder" }[r.kind] || r.kind;
+    return !r.message || r.message === r.kind ? label : r.message;
+  }
+  function renderSchedule() {
+    const list = $("sched"); list.textContent = "";
+    const items = overview.reminders;
+    $("sched-empty").hidden = items.length > 0;
+    $("sched-tag").textContent = items.length ? `${items.length} pending` : "clear";
+    const today = new Date().toDateString();
+    items.slice(0, 8).forEach((r, i) => {
+      const d = new Date(r.due * 1000), what = reminderLabel(r);
+      const li = el("li", i === 0 ? "now" : "");
+      const t = el("time", null, d.toDateString() === today ? hm(r.due) : `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${hm(r.due)}`);
+      const w = el("span", "what", what); w.title = what;
+      li.append(t, w, el("span", null, r.kind));
+      list.appendChild(li);
+    });
+    renderNextUp();
+    const t = overview.todos.length;
+    $("sched-foot").textContent = t ? `> ${t} open ${t === 1 ? "to-do" : "to-dos"} on your list.` : "> Your to-do list is clear.";
+  }
+  function renderNextUp() {
+    const items = overview ? overview.reminders : [];
+    const b = $("next-up");
+    if (!items.length) { b.textContent = "Nothing scheduled"; return; }
+    b.textContent = `${reminderLabel(items[0])} in ${left(items[0].due - now())}`;
+  }
+
+  function renderTodos() {
+    const box = $("todos"); box.textContent = "";
+    const items = overview.todos;
+    $("list-tag").textContent = `${items.length} open`;
+    $("list-tag").classList.toggle("att", items.length > 0);
+    if (!items.length) { box.appendChild(el("p", "empty", "Nothing on your list. Say “Add buy milk to my list.”")); $("list-more").textContent = ""; return; }
+    items.slice(0, 3).forEach((t, i) => {
+      const row = el("div", "todo"), body = el("div");
+      const title = el("div", "t", t.text); title.title = t.text;
+      const meta = el("span", "meta");
+      meta.append(el("b", null, "TO-DO"), t.created ? `added ${ago(t.created)} ago` : "");
+      body.append(title, meta);
+      const acts = el("div", "acts");
+      const later = el("button", "btn ghost", "Remind 1h"); later.type = "button";
+      later.title = `Ask FRIDAY to remind you about “${t.text}” in an hour`;
+      later.addEventListener("click", () => { later.disabled = true; send(`Remind me to ${t.text} in 1 hour`); });
+      const done = el("button", "btn solid", "Done"); done.type = "button";
+      done.addEventListener("click", () => completeTodo(t.id, done));
+      acts.append(later, done);
+      row.append(el("span", "who", `#${i + 1}`), body, acts);
+      box.appendChild(row);
+    });
+    $("list-more").textContent = items.length > 3 ? `${items.length - 3} more on your list` : `${items.length} on your list`;
+  }
+
+  // System load chart
+  function drawChart() {
+    if (!overview) return;
+    const pts = overview.history.map((h) => h.cpu);
+    if (overview.system && overview.system.cpu != null) pts.push(overview.system.cpu);
+    const line = $("chart-line"), area = $("chart-area");
+    if (pts.length < 2) { line.setAttribute("d", ""); area.setAttribute("d", ""); return; }
+    const W = 300, H = 78, n = pts.length;
+    const xy = pts.map((v, i) => [(i / (n - 1)) * W, H - 4 - (Math.min(100, v) / 100) * (H - 8)]);
+    const d = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    line.setAttribute("d", d);
+    area.setAttribute("d", `${d} L${W},${H} L0,${H} Z`);
+  }
+  function renderLoad() {
+    const s = overview.system;
+    if (!s || s.cpu == null) return;
+    $("cpu-now").textContent = `${Math.round(s.cpu)}%`;
+    const hist = overview.history.map((h) => h.cpu);
+    if (hist.length >= 3) {
+      const avg = hist.reduce((a, b) => a + b, 0) / hist.length, delta = Math.round(s.cpu - avg);
+      $("cpu-delta").textContent = `${delta >= 0 ? "+" : ""}${delta} vs avg`;
+    } else $("cpu-delta").textContent = "";
+    $("cpu-label").textContent = `CPU / ${s.threads || "?"} THREADS`;
+    const busy = s.cpu > 85 || s.ram > 92;
+    $("load-tag").textContent = busy ? "under load" : "nominal";
+    $("load-tag").classList.toggle("att", busy);
+    $("t-ram").textContent = `${Math.round(s.ram)}%`; $("t-ram-d").textContent = `${s.ram_used.toFixed(1)}/${s.ram_total.toFixed(0)}G`;
+    if (s.gpu) { $("t-gpu").textContent = `${Math.round(s.gpu.load)}%`; $("t-gpu-d").textContent = `${s.gpu.mem_used.toFixed(1)}/${s.gpu.mem_total.toFixed(0)}G`; }
+    else { $("t-gpu").textContent = "--"; $("t-gpu-d").textContent = "none"; }
+    if (s.battery) {
+      $("t-third-l").textContent = "BATTERY"; $("t-third").textContent = `${Math.round(s.battery.percent)}%`;
+      $("t-third-d").textContent = s.battery.plugged ? "AC" : "";
+    } else { $("t-third-l").textContent = "UPTIME"; $("t-third").textContent = fmtUptime(overview.uptime).slice(0, 5); $("t-third-d").textContent = ""; }
+    drawChart();
+  }
+
+  // Tool roster
+  const GROUP_INFO = {
+    news: "Headlines, markets", web: "Search and web pages", weather: "Forecasts", system: "Time, diagnostics",
+    pc: "Apps, volume, media", reminders: "Timers and alarms", notes: "Notes", todo: "To-do list",
+    memory: "Long-term memory", vision: "Screen vision", documents: "Your files", briefing: "Morning briefing",
+  };
+  const toolGroup = {}, lastUsed = {}, activeGroups = new Set();
+  function renderRoster() {
+    const body = $("roster");
+    if (!status || !status.groups) return;
+    if (!Object.keys(toolGroup).length) Object.entries(status.groups).forEach(([g, names]) => names.forEach((n) => { toolGroup[n] = g; }));
+    body.textContent = "";
+    let ready = 0;
+    const groups = Object.keys(status.groups);
+    groups.forEach((g) => {
+      const need = (g === "vision" && overview && !overview.ready.vision) ? `pull ${status.vision}`
+                 : ((g === "memory" || g === "documents") && overview && !overview.ready.embed) ? `pull ${status.embed}` : null;
+      if (!need) ready += 1;
+      const tr = el("tr");
+      const st = el("td", null, need ? "needs model" : activeGroups.has(g) ? "in use" : "ready");
+      if (need) { st.classList.add("att"); st.title = `Run: ollama ${need}`; }
+      else if (activeGroups.has(g)) st.classList.add("active");
+      tr.append(el("td", null, g), el("td", null, GROUP_INFO[g] || ""), st, el("td", null, lastUsed[g] ? ago(lastUsed[g]) : "-"));
+      body.appendChild(tr);
+    });
+    $("roster-tag").textContent = `${ready} / ${groups.length} ready`;
+    $("roster-tag").classList.toggle("att", ready < groups.length);
+  }
+
+  // Activity feed + conversation transcript
   const TOOL_NAMES = {
     get_world_news: "Checked world news", get_world_finance_news: "Checked market news", search_web: "Searched the web",
     fetch_url: "Read a web page", get_weather: "Checked the weather", open_website: "Opened a website",
@@ -556,144 +959,172 @@
     complete_todo: "Checked off a to-do", look_at_screen: "Looked at your screen",
     search_my_documents: "Searched your documents", morning_briefing: "Prepared your briefing",
   };
-  const REFRESH_AFTER = new Set(["set_reminder", "cancel_reminder", "add_todo", "complete_todo", "remember", "forget"]);
-  function addActivity(kind, what, detail, ts) {
-    $("activity-empty")?.remove();
-    const row = document.createElement("div");
-    row.className = `act ${kind}`;
-    const t = document.createElement("time"); t.textContent = clock(ts);
-    const body = document.createElement("div");
-    const w = document.createElement("span"); w.className = "what"; w.textContent = what;
-    body.appendChild(w);
-    if (detail) { const d = document.createElement("span"); d.className = "detail"; d.textContent = detail; body.appendChild(d); }
-    row.append(t, body);
-    const box = $("activity");
-    box.appendChild(row);
-    while (box.children.length > 80) box.firstChild.remove();
+  const REFRESH_AFTER = new Set(["set_reminder", "cancel_reminder", "add_todo", "complete_todo", "remember", "forget", "add_note"]);
+  const argSummary = (args) => Object.values(args || {}).filter((v) => v !== "" && v !== null).map(String).join(", ").slice(0, 160);
+  let lastFeedFriday = null, lastMsgFriday = null, lastFridayTs = 0;
+  function feed(kind, who, text, ts) {
+    $("feed-empty")?.remove();
+    const box = $("feed");
+    if (kind === "friday" && lastFeedFriday && ts - lastFridayTs < 12) {
+      const t = lastFeedFriday.querySelector(".t"); t.textContent += " " + text; t.title = t.textContent;
+    } else {
+      const li = el("li", kind === "you" ? "you" : kind === "att" ? "att" : kind === "note" ? "note" : "");
+      const t = el("span", "t", text); t.title = text;
+      li.append(el("time", null, hms(ts)), el("span", "who", who), t);
+      box.appendChild(li);
+      while (box.children.length > 120) box.firstChild.remove();
+      lastFeedFriday = kind === "friday" ? li : null;
+    }
+    const sb = $("feed-box"); sb.scrollTop = sb.scrollHeight;
+  }
+  function transcript(kind, text, ts) {
+    $("transcript-empty")?.remove();
+    const box = $("transcript");
+    if (kind === "friday" && lastMsgFriday && ts - lastFridayTs < 12) {
+      lastMsgFriday.querySelector(".text").textContent += " " + text;
+    } else {
+      const p = el("p", `msg ${kind}`);
+      if (kind !== "note") p.appendChild(el("span", "who", kind === "friday" ? "FRIDAY" : "YOU"));
+      p.appendChild(el("span", "text", text));
+      box.appendChild(p);
+      while (box.children.length > 300) box.firstChild.remove();
+      lastMsgFriday = kind === "friday" ? p : null;
+    }
     box.scrollTop = box.scrollHeight;
-    actions += 1;
-    $("act-count").textContent = `${actions} ${actions === 1 ? "action" : "actions"}`;
   }
-  const argSummary = (args) => Object.values(args || {}).filter((v) => v !== "" && v !== null).map(String).join(", ").slice(0, 140);
+  function say(kind, who, text, ts) {   // one entry in both the activity feed and the transcript
+    feed(kind, who, text, ts);
+    if (kind === "friday" || kind === "you" || kind === "note") transcript(kind, text, ts);
+    if (kind === "friday") lastFridayTs = ts;
+    else { lastFeedFriday = null; lastMsgFriday = null; }
+  }
 
-  // --- side panels (live numbers) ----------------------------------------------------------------
-  function meter(id, pct, hotAt = 85) {
-    const m = $(id), v = Math.max(0, Math.min(100, pct || 0));
-    m.firstElementChild.style.width = v + "%";
-    m.classList.toggle("hot", v >= hotAt);
+  // --- data loading -----------------------------------------------------------------------------------------------
+  function staleToken() {   // FRIDAY makes a new token each start: an open HUD from an earlier run reloads to get it
+    let last = 0;
+    try { last = Number(sessionStorage.getItem("friday-reload") || 0); } catch {}
+    if (Date.now() - last < 15000) return;
+    try { sessionStorage.setItem("friday-reload", String(Date.now())); } catch {}
+    location.reload();
   }
-  function whenText(due) {
-    const d = new Date(due * 1000), left = due - Date.now() / 1000;
-    if (left <= 0) return "now";
-    if (left < 3600) {
-      const m = Math.floor(left / 60), s = Math.floor(left % 60);
-      return `${m}:${String(s).padStart(2, "0")}`;
-    }
-    const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-    return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString([], { weekday: "short" })} ${hm}`;
-  }
-  function renderNext() {
-    if (!overview) return;
-    const list = $("reminders"); list.textContent = "";
-    overview.reminders.forEach((r) => {
-      const li = document.createElement("li");
-      const t = document.createElement("time"); t.dataset.due = r.due; t.textContent = whenText(r.due);
-      const body = document.createElement("div");
-      const label = { timer: "Timer", alarm: "Alarm", reminder: "Reminder" }[r.kind] || r.kind;
-      const bare = !r.message || r.message === r.kind;   // e.g. a plain timer has no message of its own
-      body.textContent = bare ? label : r.message;
-      if (!bare) { const k = document.createElement("span"); k.className = "kind"; k.textContent = label; body.appendChild(k); }
-      li.append(t, body); list.appendChild(li);
-    });
-    $("reminders-empty").hidden = overview.reminders.length > 0;
-    const todos = $("todos"); todos.textContent = "";
-    overview.todos.forEach((item) => { const li = document.createElement("li"); li.textContent = item; todos.appendChild(li); });
-    $("todos-empty").hidden = overview.todos.length > 0;
-    $("next-count").textContent = `${overview.reminders.length + overview.todos.length} items`;
-  }
-  function renderVitals() {
-    const s = overview.system;
-    $("v-cpu").textContent = Math.round(s.cpu); meter("m-cpu", s.cpu);
-    $("v-ram").textContent = Math.round(s.ram); meter("m-ram", s.ram);
-    $("v-ram-detail").textContent = `% of ${s.ram_total.toFixed(0)} GB`;
-    const g = s.gpu;
-    $("gpu-block").hidden = $("vram-block").hidden = !g;
-    if (g) {
-      $("gpu-name").textContent = g.name;
-      $("v-gpu").textContent = Math.round(g.load); meter("m-gpu", g.load);
-      $("v-vram").textContent = g.mem_used.toFixed(1); meter("m-vram", (g.mem_used / g.mem_total) * 100, 92);
-      $("v-vram-detail").textContent = `of ${g.mem_total.toFixed(0)} GB`;
-    }
-    const b = s.battery;
-    $("bat-block").hidden = !b;
-    if (b) {
-      $("v-bat").textContent = Math.round(b.percent);
-      $("bat-label").textContent = b.plugged ? "Battery, charging" : "Battery";
-      meter("m-bat", b.percent, 101);
-      $("m-bat").classList.toggle("hot", !b.plugged && b.percent < 20);
-    }
-    $("sb-memories").textContent = overview.memories ?? "--";
-  }
+  const api = (path, opts = {}) => fetch(path, { cache: "no-store", ...opts, headers: { "X-Friday-Token": TOKEN, ...(opts.headers || {}) } });
   function fmtUptime(sec) {
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
-  // FRIDAY makes a new token each time she starts: an open HUD from an earlier run reloads to get it.
-  function staleToken() {
-    let last = 0;
-    try { last = Number(sessionStorage.getItem("friday-reload") || 0); } catch {}
-    if (Date.now() - last < 15000) return;   // reloaded moments ago: don't loop
-    try { sessionStorage.setItem("friday-reload", String(Date.now())); } catch {}
-    location.reload();
-  }
   let uptimeBase = null;
   async function refresh() {
     try {
-      const r = await fetch("/api/overview", { headers: { "X-Friday-Token": TOKEN }, cache: "no-store" });
+      const r = await api("/api/overview");
       if (r.status === 403) { staleToken(); return; }
       if (!r.ok) return;
       overview = await r.json();
       uptimeBase = { sec: overview.uptime, at: performance.now() };
-      renderVitals(); renderNext(); renderBrief();
+      renderModels(); renderSchedule(); renderTodos(); renderLoad(); renderRoster(); renderBrief();
+      $("badge-memory").textContent = overview.memories ? overview.memories : "";
+      requestAnimationFrame(drawLinks);
     } catch {}
   }
   let refreshSoon = null;
-  const refreshAfterTool = () => { clearTimeout(refreshSoon); refreshSoon = setTimeout(refresh, 600); };
-  setInterval(() => { if (!document.hidden && online) refresh(); }, 4000);
+  const refreshAfterTool = () => {
+    clearTimeout(refreshSoon);
+    refreshSoon = setTimeout(() => { refresh(); loadNotes(); if (view === "memory") loadMemory(); }, 600);
+  };
+  setInterval(() => { if (!document.hidden && online) refresh(); }, 5000);
 
-  // --- status ---------------------------------------------------------------------------------------
   async function loadStatus() {
     const r = await fetch("/api/status", { cache: "no-store" });
     status = await r.json();
     wakeWord = status.wake_word;
-    $("spec-llm").textContent = status.model;
-    $("spec-stt").textContent = status.stt || "typing only";
-    $("spec-tts").textContent = status.tts;
-    $("spec-vision").textContent = status.vision;
-    $("sb-wake").textContent = status.wake_word ? "on" : "off";
-    $("sb-lang").textContent = status.language;
+    $("brand-sub").textContent = `${status.tools} tools online`;
+    $("f-tools").textContent = status.tools;
+    setRingText(); renderRoster(); renderModels(); setState(status.state || state);
     return status;
   }
 
-  // --- live events ------------------------------------------------------------------------------------
+  let memories = [];
+  async function loadMemory() {
+    try {
+      const r = await api("/api/memory");
+      if (r.status === 403) { staleToken(); return; }
+      memories = await r.json();
+      renderMemory();
+    } catch {}
+  }
+  function renderMemory() {
+    const q = $("mem-search").value.trim().toLowerCase(), box = $("mem-list");
+    box.textContent = "";
+    const shown = memories.filter((m) => !q || m.text.toLowerCase().includes(q));
+    shown.forEach((m) => {
+      const row = el("div", "mem");
+      row.append(el("span", null, m.text), el("time", null, new Date(m.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })));
+      box.appendChild(row);
+    });
+    $("mem-empty").hidden = memories.length > 0;
+    $("mem-tag").textContent = q ? `${shown.length} of ${memories.length}` : `${memories.length} saved`;
+    $("badge-memory").textContent = memories.length || "";
+  }
+  $("mem-search").addEventListener("input", renderMemory);
+
+  async function loadNotes() {
+    try {
+      const r = await api("/api/notes");
+      if (r.status === 403) { staleToken(); return; }
+      if (!r.ok) return;
+      const notes = await r.json(), box = $("notes-list");
+      box.textContent = "";
+      notes.forEach((line) => {
+        const m = line.match(/^- \[(.+?)\]\s*(.*)$/);
+        const row = el("div", "mem");
+        row.append(el("span", null, m ? m[2] : line.replace(/^- /, "")), el("time", null, m ? m[1] : ""));
+        box.appendChild(row);
+      });
+      $("notes-empty").hidden = notes.length > 0;
+      $("notes-tag").textContent = `${notes.length} ${notes.length === 1 ? "note" : "notes"}`;
+      $("badge-notes").textContent = notes.length || "";
+    } catch {}
+  }
+
+  async function completeTodo(id, btn) {
+    btn.disabled = true;
+    try {
+      const r = await api("/api/todo/done", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+      if (r.status === 403) { staleToken(); return; }
+    } catch {}
+    refresh();
+  }
+
+  // --- live events ---------------------------------------------------------------------------------------------------
   function connect() {
     const es = new EventSource("/api/events");
-    es.onopen = () => { setLink(true); loadStatus().catch(() => {}); refresh(); };
+    es.onopen = () => { setLink(true); loadStatus().catch(() => {}); refresh(); loadNotes(); };
     es.onmessage = (m) => {
       const e = JSON.parse(m.data);
       switch (e.type) {
         case "state": setState(e.state); break;
-        case "user": addMsg("user", e.text, e.ts); break;
-        case "friday": addMsg("friday", e.text, e.ts); break;
-        case "info": addMsg("note", e.text, e.ts); break;
-        case "tool":
-          addActivity("tool", TOOL_NAMES[e.name] || e.name, argSummary(e.args), e.ts);
+        case "user":
+          turns += 1; askedAt = e.ts; blip = BLIP.length;
+          say("you", "You", e.text, e.ts); renderStats(); break;
+        case "friday":
+          if (askedAt != null) { replies.push(Math.max(0, e.ts - askedAt)); askedAt = null; renderStats(); }
+          say("friday", "Friday", e.text, e.ts); break;
+        case "info":
+          if (e.text === "interrupted") { interrupts += 1; askedAt = null; renderStats(); }
+          say("note", "System", e.text, e.ts); break;
+        case "tool": {
+          tools += 1; blip = BLIP.length;
+          const g = toolGroup[e.name];
+          if (g) { lastUsed[g] = e.ts; activeGroups.add(g); renderRoster(); }
+          const args = argSummary(e.args);
+          say("tool", g || "tool", `${TOOL_NAMES[e.name] || e.name}${args ? ": " + args : ""}`, e.ts);
+          renderStats();
           if (REFRESH_AFTER.has(e.name)) refreshAfterTool();
           break;
+        }
         case "reminder":
-          addActivity("reminder", e.kind === "timer" ? "Timer finished" : "Reminder", e.text, e.ts);
-          refreshAfterTool();
-          break;
+          blip = BLIP.length;
+          say("att", e.kind === "timer" ? "Timer" : e.kind === "alarm" ? "Alarm" : "Remind", e.kind === "timer" ? "Timer finished." : e.text, e.ts);
+          refreshAfterTool(); break;
         case "audio": env = e.env; envFps = e.fps; envStart = performance.now(); break;
         case "mic": micTarget = Math.max(micTarget, Math.min(1, e.level * 12)); break;
       }
@@ -701,59 +1132,14 @@
     es.onerror = () => setState("offline");   // EventSource reconnects by itself
   }
 
-  // --- boot log (once) ---------------------------------------------------------------------------------
-  async function boot() {
-    const log = $("boot-log"), box = $("boot");
-    const finish = () => { box.classList.add("done"); bootPrism.stop(); setTimeout(() => box.remove(), 600); };
-    box.addEventListener("click", finish);
-    addEventListener("keydown", function skip(ev) { if (ev.key === "Escape") { finish(); removeEventListener("keydown", skip); } });
-    bootPrism.start();
-    const pause = (ms) => new Promise((r) => setTimeout(r, reducedMotion ? 0 : ms));
-    const line = async (label, value, ok = true) => {
-      const row = document.createElement("div");
-      const dots = ".".repeat(Math.max(2, 22 - label.length));
-      row.append(`> ${label} ${dots} `);
-      const v = document.createElement("span"); v.className = ok ? "ok" : "bad"; v.textContent = value;
-      row.appendChild(v); log.appendChild(row);
-      await pause(140);
-    };
-    const title = document.createElement("div"); title.className = "title"; title.textContent = "F.R.I.D.A.Y.";
-    log.appendChild(title);
-    await pause(250);
-    let s = null;
-    try { s = await loadStatus(); } catch {}
-    if (!s) {
-      await line("link hud", "no signal", false);
-      const hint = document.createElement("div"); hint.textContent = "Start her with: uv run friday_voice";
-      log.appendChild(hint);
-      await pause(1600); finish(); return;
-    }
-    await line("link hud", "ok");
-    await line(`brain ${s.model}`, "ok");
-    await line(`ears ${s.stt || "typing only"}`, "ok");
-    await line(`voice ${s.tts === "Off" ? "muted" : s.tts}`, s.tts === "Off" ? "off" : "ok", s.tts !== "Off");
-    await line(`eyes ${s.vision}`, "ok");
-    // while FRIDAY is still loading models the server answers slowly: don't hold the boot log for it
-    await Promise.race([refresh(), pause(800)]);
-    if (overview && overview.memories != null) {
-      await line(`memory ${overview.memories} ${overview.memories === 1 ? "fact" : "facts"}`, "ok");
-    }
-    await line("all systems", "online");
-    await pause(500); finish();
-  }
-
-  // --- commands --------------------------------------------------------------------------------------------
+  // --- commands --------------------------------------------------------------------------------------------------------
   async function send(text) {
     try {
-      const r = await fetch("/api/say", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Friday-Token": TOKEN },
-        body: JSON.stringify({ text }),
-      });
+      const r = await api("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
       if (r.ok) return;
-      if (r.status === 403) { addMsg("note", "FRIDAY restarted. Reloading the HUD; send that again.", Date.now() / 1000); staleToken(); return; }
+      if (r.status === 403) { say("note", "System", "FRIDAY restarted. Reloading the HUD; send that again.", now()); staleToken(); return; }
     } catch {}
-    addMsg("note", "Couldn't reach FRIDAY. Is she still running?", Date.now() / 1000);
+    say("note", "System", "Couldn't reach FRIDAY. Is she still running?", now());
   }
   $("cmd").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -764,15 +1150,66 @@
   });
   $("stop").addEventListener("click", () => send("stop"));
 
-  // --- clocks ------------------------------------------------------------------------------------------------
-  function tick() {
-    const now = new Date();
-    $("clock").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-    $("date").textContent = now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-    if (uptimeBase && online) $("sb-uptime").textContent = fmtUptime(uptimeBase.sec + (performance.now() - uptimeBase.at) / 1000);
-    document.querySelectorAll("#reminders time").forEach((t) => { t.textContent = whenText(Number(t.dataset.due)); });
-    if (now.getSeconds() === 0) greet();
+  // --- boot log (once per page load) -----------------------------------------------------------------------------------------
+  async function boot() {
+    const log = $("boot-log"), box = $("boot");
+    let finished = false;
+    const finish = () => {
+      if (finished) return; finished = true;
+      box.classList.add("done"); bootPrism.stop(); setTimeout(() => box.remove(), 600); requestAnimationFrame(drawLinks);
+    };
+    box.addEventListener("click", finish);
+    addEventListener("keydown", function skip(ev) { if (ev.key === "Escape") { finish(); removeEventListener("keydown", skip); } });
+    bootPrism.start();
+    const pause = (ms) => new Promise((r) => setTimeout(r, reducedMotion ? 0 : ms));
+    const line = async (label, value, ok = true) => {
+      if (finished) return;
+      const row = el("div", null, `> ${label} ${".".repeat(Math.max(2, 26 - label.length))} `);
+      row.appendChild(el("span", ok ? "ok" : "bad", value));
+      log.appendChild(row);
+      await pause(130);
+    };
+    log.appendChild(el("div", "title", "F.R.I.D.A.Y."));
+    await pause(220);
+    let s = null;
+    try { s = await loadStatus(); } catch {}
+    if (!s) {
+      await line("link hud", "NO SIGNAL", false);
+      log.appendChild(el("div", null, "Start her with: uv run friday_voice"));
+      await pause(1600); finish(); return;
+    }
+    await line("link hud", "OK");
+    await line(`brain ${s.model}`, "OK");
+    await line(`ears ${s.stt || "typing only"}`, "OK");
+    await line(`voice ${s.tts === "Off" ? "muted" : s.tts}`, s.tts === "Off" ? "OFF" : "OK", s.tts !== "Off");
+    await line(`eyes ${s.vision}`, "OK");
+    await line(`tools ${s.tools}`, "OK");
+    await Promise.race([refresh(), pause(800)]);   // the server answers slowly while models still load
+    if (overview && overview.memories != null) await line(`memory ${overview.memories} ${overview.memories === 1 ? "fact" : "facts"}`, "OK");
+    await line("all systems", "ONLINE");
+    await pause(450); finish();
   }
+
+  // --- clocks ----------------------------------------------------------------------------------------------------------------
+  // Short zone name: en-US gives "GMT+5:30" for India, en-IN gives "IST"; keep whichever is a real abbreviation.
+  const TZ = (() => {
+    const short = (loc) => { try { return new Intl.DateTimeFormat(loc, { timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value || ""; } catch { return ""; } };
+    const names = [short(undefined), short("en-US"), short("en-IN"), short("en-GB")];
+    return names.find((n) => /^[A-Z]{2,5}$/.test(n)) || names[0];
+  })();
+  function tick() {
+    const d = new Date();
+    $("clock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    const tz = TZ;
+    $("date").textContent = `${d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).replace(/,/g, "")} ${tz}`;
+    if (uptimeBase && online) $("f-uptime").textContent = fmtUptime(uptimeBase.sec + (performance.now() - uptimeBase.at) / 1000);
+    if (overview) renderNextUp();
+    if (d.getSeconds() === 0) { greet(); renderRoster(); }
+  }
+
+  let saved = "cyan";
+  try { saved = localStorage.getItem("friday-palette") || "cyan"; } catch {}
+  setPalette(["cyan", "blue", "ember", "ice"].includes(saved) ? saved : "cyan");
   greet(); tick(); setInterval(tick, 1000);
   connect();
   boot();

@@ -8,12 +8,14 @@ so other websites open in your browser can't drive FRIDAY.
 """
 
 import asyncio
+import collections
 import contextlib
 import json
 import secrets
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -24,6 +26,13 @@ from friday.events import bus
 STATIC = Path(__file__).parent / "static"
 FONTS = {f.name: f for f in (STATIC / "fonts").glob("*.woff2")}
 STARTED = time.time()
+
+
+def _groups() -> dict:
+    from friday.router import GROUPS
+    groups = {g: list(names) for g, (names, _) in GROUPS.items()}
+    groups["memory"] = groups.pop("remember", []) + groups.get("memory", [])
+    return groups
 
 
 def _gpu() -> dict | None:
@@ -43,31 +52,124 @@ def _gpu() -> dict | None:
         return None
 
 
-def overview(friday) -> dict:
-    """Live numbers for the HUD side panels (runs in a worker thread)."""
-    import psutil
+# --- live system samples (for the load chart) ------------------------------------------
+HISTORY: collections.deque = collections.deque(maxlen=144)   # 12 minutes at one sample / 5 s
+_latest: dict = {}
+_sampler_lock = threading.Lock()
 
-    from friday import reminders
-    from friday.tools.productivity import memory, open_todos
+
+def _sample() -> dict:
+    import psutil
 
     mem = psutil.virtual_memory()
     battery = psutil.sensors_battery()
+    gpu = _gpu()
+    return {
+        "t": time.time(),
+        "cpu": psutil.cpu_percent(interval=None),
+        "ram": mem.percent, "ram_used": mem.used / 1e9, "ram_total": mem.total / 1e9,
+        "threads": psutil.cpu_count(),
+        "battery": None if battery is None else {"percent": battery.percent, "plugged": bool(battery.power_plugged)},
+        "gpu": gpu,
+    }
+
+
+def start_sampler() -> None:
+    """Sample CPU / memory / GPU every 5 s in the background, while FRIDAY runs."""
+    with _sampler_lock:
+        if _latest:
+            return
+        import psutil
+        psutil.cpu_percent(interval=None)  # prime: the first reading is always 0
+        _latest.update(_sample())
+
+    def loop():
+        while True:
+            time.sleep(5)
+            try:
+                s = _sample()
+                _latest.update(s)
+                HISTORY.append({"t": s["t"], "cpu": s["cpu"], "ram": s["ram"],
+                                "gpu": s["gpu"]["load"] if s["gpu"] else None})
+            except Exception:
+                pass
+
+    threading.Thread(target=loop, name="hud-sampler", daemon=True).start()
+
+
+# --- Ollama: which models are loaded, and which are installed -------------------------------
+_tags_cache = {"at": 0.0, "names": set()}
+
+
+def _ollama(path: str) -> dict:
+    import httpx
+    return httpx.get(f"{config.OLLAMA_HOST.rstrip('/')}{path}", timeout=1.5).json()
+
+
+def _installed() -> set[str]:
+    if time.time() - _tags_cache["at"] > 60:
+        try:
+            names = {m["name"] for m in _ollama("/api/tags").get("models", [])}
+            _tags_cache.update(at=time.time(), names=names | {n.removesuffix(":latest") for n in names})
+        except Exception:
+            _tags_cache["at"] = time.time() - 50  # retry in ~10 s
+    return _tags_cache["names"]
+
+
+def _loaded_models() -> list[dict] | None:
+    from datetime import datetime
+    try:
+        models = _ollama("/api/ps").get("models", [])
+    except Exception:
+        return None
+    out = []
+    for m in models:
+        size = m.get("size") or 1
+        try:
+            expires = datetime.fromisoformat(m["expires_at"]).timestamp()
+        except Exception:
+            expires = None
+        out.append({"name": m["name"].removesuffix(":latest"), "size_gb": size / 1e9,
+                    "gpu_share": round(100 * (m.get("size_vram") or 0) / size), "expires": expires})
+    return out
+
+
+def overview(friday) -> dict:
+    """Live numbers for the HUD panels (runs in a worker thread)."""
+    from friday import reminders
+    from friday.tools.productivity import memory, open_todos
+
+    if not _latest:
+        start_sampler()
     try:
         memories = len(memory().all())
     except Exception:
         memories = None
+    installed = _installed()
     return {
-        "system": {
-            "cpu": psutil.cpu_percent(interval=None),
-            "ram": mem.percent, "ram_used": mem.used / 1e9, "ram_total": mem.total / 1e9,
-            "battery": None if battery is None else {"percent": battery.percent, "plugged": bool(battery.power_plugged)},
-            "gpu": _gpu(),
-        },
-        "reminders": [{"message": r["message"], "kind": r["kind"], "due": r["due"]} for r in reminders.pending()[:5]],
-        "todos": [t["text"] for t in open_todos()[:6]],
+        "system": dict(_latest),
+        "history": list(HISTORY),
+        "models": _loaded_models(),
+        "ready": {"vision": config.VISION_MODEL in installed, "embed": config.EMBED_MODEL in installed,
+                  "ollama": bool(installed)},
+        "reminders": [{"id": r["id"], "message": r["message"], "kind": r["kind"], "due": r["due"]}
+                      for r in reminders.pending()[:20]],
+        "todos": [{"id": t["id"], "text": t["text"], "created": t.get("created")} for t in open_todos()[:30]],
         "memories": memories,
         "uptime": time.time() - STARTED,
     }
+
+
+def memory_list() -> list[dict]:
+    from friday.tools.productivity import memory
+    return [{"text": m.text, "created": m.created} for m in reversed(memory().all())]
+
+
+def notes_list() -> list[str]:
+    from friday.storage import data_path
+    path = data_path("notes.md")
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return [line for line in lines if line.strip()][-200:][::-1]
 
 
 def _port_free(port: int) -> bool:
@@ -108,6 +210,9 @@ def create_app(friday, token: str):
             "stt": f"{stt.model_name} on {stt.device.upper()}" if stt else None,
             "tts": {"KokoroEngine": "Kokoro", "SystemEngine": "Windows voice"}.get(engine, "Off"),
             "vision": config.VISION_MODEL,
+            "embed": config.EMBED_MODEL,
+            "tools": len(getattr(getattr(friday, "brain", None), "tools", None) or []),
+            "groups": _groups(),
             "city": config.HOME_CITY,
             "voice": not friday.args.text,
             "wake_word": config.WAKE_WORD and not friday.args.text,
@@ -115,10 +220,39 @@ def create_app(friday, token: str):
             "state": bus.state,
         })
 
+    def authorised(request) -> bool:
+        return host_ok(request) and request.headers.get("x-friday-token") == token
+
     async def overview_route(request):
-        if not host_ok(request) or request.headers.get("x-friday-token") != token:
+        if not authorised(request):
             return JSONResponse({"error": "forbidden"}, status_code=403)
         return JSONResponse(await asyncio.to_thread(overview, friday), headers={"Cache-Control": "no-store"})
+
+    async def memory_route(request):
+        if not authorised(request):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        return JSONResponse(await asyncio.to_thread(memory_list), headers={"Cache-Control": "no-store"})
+
+    async def notes_route(request):
+        if not authorised(request):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        return JSONResponse(await asyncio.to_thread(notes_list), headers={"Cache-Control": "no-store"})
+
+    async def todo_done(request):
+        if not authorised(request):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        if "application/json" not in request.headers.get("content-type", ""):
+            return JSONResponse({"error": "expected JSON"}, status_code=415)
+        try:
+            todo_id = str((await request.json()).get("id", ""))[:32]
+        except Exception:
+            return JSONResponse({"error": "invalid JSON"}, status_code=400)
+        from friday.tools.productivity import complete_todo_id
+        item = await asyncio.to_thread(complete_todo_id, todo_id)
+        if not item:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        bus.publish("tool", name="complete_todo", args={"item": item["text"]})
+        return JSONResponse({"ok": True, "text": item["text"]})
 
     async def font(request):
         path = FONTS.get(request.path_params["name"])
@@ -167,6 +301,9 @@ def create_app(friday, token: str):
         Route("/api/events", events),
         Route("/api/say", say, methods=["POST"]),
         Route("/api/overview", overview_route),
+        Route("/api/memory", memory_route),
+        Route("/api/notes", notes_route),
+        Route("/api/todo/done", todo_done, methods=["POST"]),
         Route("/fonts/{name}", font),
     ])
 
@@ -191,6 +328,7 @@ async def start_hud(friday):
     app = create_app(friday, secrets.token_urlsafe(24))
     server = QuietServer(uvicorn.Config(app, host="127.0.0.1", port=config.HUD_PORT, log_level="warning",
                                         access_log=False, timeout_graceful_shutdown=1))
+    await asyncio.to_thread(start_sampler)
     server.task = asyncio.create_task(server.serve())
     url = f"http://127.0.0.1:{config.HUD_PORT}/"
     print(f"  HUD    {url}")
