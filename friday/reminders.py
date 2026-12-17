@@ -146,19 +146,70 @@ def pending() -> list[dict]:
         return sorted(_store.load(), key=lambda r: r["due"])
 
 
+def _match(items: list[dict], query: str, loose: bool = False) -> dict | None:
+    """By id, by position (1 = soonest) or by words in the message.
+
+    loose (for rescheduling, never for cancelling): also any shared word, or the only reminder there is.
+    """
+    query = query.strip().lower()
+    if query.isdigit() and 1 <= int(query) <= len(items):
+        return items[int(query) - 1]
+    for r in items:
+        if r["id"] == query or (query and query in r["message"].lower()):
+            return r
+    if not loose:
+        return None
+    day = _WEEKDAY.search(query)
+    hour = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?m?\b", query)
+    words = [w for w in re.findall(r"[a-z]{3,}", _WEEKDAY.sub(" ", query)) if w not in _VAGUE]
+    for r in items:
+        if any(w in r["message"].lower() for w in words):
+            return r
+    if day or hour:  # named by when it is: "the Saturday one", "Saturday 10am"
+        def fits(r: dict) -> bool:
+            when = datetime.fromtimestamp(r["due"])
+            if day and not _DAYS[when.weekday()].startswith(day.group(2)[:3]):
+                return False
+            if hour:
+                h = int(hour.group(1)) % 12
+                return when.hour % 12 == h and (not hour.group(2) or when.minute == int(hour.group(2)))
+            return True
+        fitting = [r for r in items if fits(r)]
+        if len(fitting) == 1:
+            return fitting[0]
+        if fitting:
+            return None
+    # "it", "that one", "my schedule": only safe when there's just one to mean
+    return items[0] if len(items) == 1 and not words and not day and not hour else None
+
+
+_VAGUE = {"it", "its", "that", "this", "one", "the", "my", "a", "an", "reminder", "reminders", "alarm", "timer",
+          "schedule", "event", "appointment", "last", "same", "number", "words", "from", "message", "which", "and"}
+
+
+def find(query: str) -> dict | None:
+    """The reminder the user means when they want to change one."""
+    with _store.lock:
+        return _match(sorted(_store.load(), key=lambda r: r["due"]), query, loose=True)
+
+
+def reschedule(item_id: str, due_at: datetime) -> dict | None:
+    """Move one reminder to a new time; returns the updated reminder."""
+    with _store.lock:
+        items = _store.load()
+        for r in items:
+            if r["id"] == item_id:
+                r["due"] = due_at.timestamp()
+                _store.save(items)
+                return r
+    return None
+
+
 def cancel(query: str) -> dict | None:
     """Cancel by id, by position (1 = soonest), or by words in the message."""
-    query = query.strip().lower()
     with _store.lock:
         items = sorted(_store.load(), key=lambda r: r["due"])
-        target = None
-        if query.isdigit() and 1 <= int(query) <= len(items):
-            target = items[int(query) - 1]
-        else:
-            for r in items:
-                if r["id"] == query or (query and query in r["message"].lower()):
-                    target = r
-                    break
+        target = _match(items, query)
         if target:
             items.remove(target)
             _store.save(items)

@@ -89,6 +89,32 @@ def register(mcp):
         return "\n".join(f"{i}. {reminders.describe(r)}" for i, r in enumerate(items, 1))
 
     @mcp.tool()
+    def change_reminder(which: str = "", when: str = "") -> str:
+        """Move a reminder, timer or alarm that already exists to a new day or time: edit, change, reschedule, "it's Friday, not Saturday".
+        Use this, never set_reminder, to correct one. Example: which='gym', when='Friday at 10 am'.
+        `which` names the reminder (a word from it like 'gym', or its old day like 'Saturday'); `when` is the new time."""
+        item = reminders.find(str(which))
+        if not item:
+            items = reminders.pending()
+            if not items:
+                return "There are no reminders to change. Offer to set one."
+            listing = "; ".join(f"{i}. {reminders.describe(r)}" for i, r in enumerate(items, 1))
+            return f"No reminder matches '{which}'. These are all the reminders: {listing}. Ask the user which one, or call again with its number."
+        if not str(when).strip():
+            return "Couldn't change it: no new time was given. Ask the user when."
+        old = datetime.fromtimestamp(item["due"])
+        try:
+            due, _ = reminders.parse_when(str(when), default_time=(old.hour, old.minute))
+        except ValueError as exc:
+            return f"Couldn't change it: {exc}"
+        if abs(due.timestamp() - item["due"]) < 60:
+            return f"Nothing to change: the {reminders.describe(item)} is already at that time. Tell the user it's already set."
+        moved = reminders.reschedule(item["id"], due)
+        when = datetime.fromtimestamp(moved["due"])
+        return (f"Done. The '{moved['message']}' {moved['kind']} is now on {when:%A %d %B} at "
+                f"{when.strftime('%I:%M %p').lstrip('0')}. Before, it was on {old:%A}.")
+
+    @mcp.tool()
     def cancel_reminder(which: str) -> str:
         """Cancel a reminder, timer or alarm. `which` is its number from the list, or words from its message."""
         item = reminders.cancel(which)

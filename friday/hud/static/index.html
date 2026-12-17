@@ -1247,12 +1247,12 @@
     open_app: "Opened an app", volume_control: "Changed the volume", media_control: "Controlled media",
     lock_screen: "Locked the screen", take_screenshot: "Took a screenshot", remember: "Saved to memory",
     recall: "Searched memory", forget: "Removed a memory", set_reminder: "Set a reminder",
-    list_reminders: "Checked reminders", cancel_reminder: "Cancelled a reminder", add_note: "Wrote a note",
+    list_reminders: "Checked reminders", change_reminder: "Moved a reminder", cancel_reminder: "Cancelled a reminder", add_note: "Wrote a note",
     read_notes: "Read your notes", add_todo: "Added a to-do", list_todos: "Read your to-dos",
     complete_todo: "Checked off a to-do", look_at_screen: "Looked at your screen",
     search_my_documents: "Searched your documents", morning_briefing: "Prepared your briefing",
   };
-  const REFRESH_AFTER = new Set(["set_reminder", "cancel_reminder", "add_todo", "complete_todo", "remember", "forget", "add_note"]);
+  const REFRESH_AFTER = new Set(["set_reminder", "change_reminder", "cancel_reminder", "add_todo", "complete_todo", "remember", "forget", "add_note"]);
   const argSummary = (args) => Object.values(args || {}).filter((v) => v !== "" && v !== null).map(String).join(", ").slice(0, 160);
   let lastFeedFriday = null, lastMsgFriday = null, lastFridayTs = 0;
   function feed(kind, who, text, ts) {

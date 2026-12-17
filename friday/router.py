@@ -42,10 +42,13 @@ GROUPS: dict[str, tuple[list[str], list[str]]] = {
         "turn the volume up", "set volume to 50", "mute the sound", "unmute", "what's the volume",
         "play music", "pause the music", "next song", "previous track", "skip this song",
         "lock my computer", "lock the screen", "take a screenshot", "capture my screen"]),
-    "reminders": (["set_reminder", "list_reminders", "cancel_reminder"], [
+    "reminders": (["set_reminder", "list_reminders", "change_reminder", "cancel_reminder"], [
         "remind me to call mom in 10 minutes", "set a timer for 5 minutes", "set an alarm for 7 am",
         "wake me up at 6", "what reminders do I have", "cancel the alarm", "cancel my timer",
-        "remind me tomorrow at 9 to submit the form", "how long is left on my timer"]),
+        "remind me tomorrow at 9 to submit the form", "how long is left on my timer",
+        "move my gym reminder to Friday", "edit my schedule, it's on Friday not Saturday",
+        "change the alarm to 7:30", "reschedule that reminder to 6 pm",
+        "what's on my schedule", "what do I have today", "anything planned for tomorrow"]),
     "notes": (["add_note", "read_notes"], [
         "take a note", "write this down", "note that the meeting moved to Monday", "read my notes",
         "what did I note earlier", "jot this down", "save this idea"]),
@@ -101,7 +104,7 @@ HINDI_KEYWORDS = {
 
 # Cheap keyword triggers that must never be missed.
 KEYWORDS = {
-    "reminders": r"\b(remind|reminders?|timers?|alarms?|wake me|ping me)\b",
+    "reminders": r"\b(remind|reminders?|timers?|alarms?|wake me|ping me|schedule|reschedule)\b",
     "todo": r"\b(to-?do|todos|task list|my list|done with|finished the|check (it|that) off)\b",
     "notes": r"\b(note|notes|write (this|that) down|jot)\b",
     "pc": r"\b(open|launch|fire up|volume|mute|unmute|lock|screenshot|play|pause|next song|skip)\b",
