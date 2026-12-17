@@ -50,9 +50,12 @@
   /* --- Top bar ------------------------------------------------------------------------- */
   header { display: flex; align-items: stretch; gap: 26px; padding: 0 24px; height: 66px; border-bottom: 1px solid var(--edge); }
   .brand { display: flex; flex-direction: column; justify-content: center; min-width: 150px; }
-  .brand b { font-family: var(--label); font-weight: 600; font-size: 15px; letter-spacing: 0.16em; }
+  .brand b { font-family: var(--label); font-weight: 600; font-size: 15px; letter-spacing: 0.16em; position: relative; }
+  .brand:hover b { animation: glitch 0.45s steps(2, end) 2; }
   .brand span { font-family: var(--mono); font-size: 10.5px; color: var(--dim); margin-top: 3px; }
-  nav { display: flex; align-items: stretch; }
+  nav { display: flex; align-items: stretch; position: relative; }
+  .nav-ink { position: absolute; bottom: -1px; left: 0; width: 0; height: 2px; background: var(--c); box-shadow: 0 0 10px var(--c); pointer-events: none; }
+  .nav-ink::after { content: ""; position: absolute; right: -6px; top: 0; width: 4px; height: 2px; background: var(--c); }
   nav button {
     display: flex; align-items: center; gap: 9px; padding: 0 18px; background: none; border: 0; cursor: pointer;
     font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim);
@@ -60,7 +63,7 @@
   }
   nav button svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.5; }
   nav button:hover { color: var(--ink); }
-  nav button[aria-selected="true"] { color: var(--hi); background: color-mix(in srgb, var(--c) 7%, transparent); border-bottom-color: var(--c); }
+  nav button[aria-selected="true"] { color: var(--hi); background: color-mix(in srgb, var(--c) 7%, transparent); }
   nav .badge { color: var(--att); font-family: var(--mono); font-size: 10px; letter-spacing: 0; }
   .top-right { margin-left: auto; display: flex; align-items: center; gap: 22px; }
   .palette { display: flex; align-items: center; gap: 4px; }
@@ -82,6 +85,9 @@
       linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 40px 40px,
       linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 40px 40px;
   }
+  main::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.016) 0 1px, transparent 1px 3px),
+                radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,0.38) 100%); }
   .view { display: none; height: 100%; }
   .view.on { display: grid; }
   #view-overview { position: relative; grid-template-columns: minmax(300px, 1fr) minmax(420px, 1.75fr) minmax(300px, 1fr); gap: 26px; }
@@ -95,7 +101,7 @@
   .panel {
     --cut: 14px;
     position: relative; display: flex; flex-direction: column; min-height: 0;
-    background: var(--edge);
+    background-color: var(--edge); transition: background-color 0.25s ease;
     clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
   }
   .panel::before {
@@ -103,9 +109,23 @@
     clip-path: polygon(0 0, calc(100% - var(--cut) + 0.5px) 0, 100% calc(var(--cut) - 0.5px), 100% 100%, calc(var(--cut) - 0.5px) 100%, 0 calc(100% - var(--cut) + 0.5px));
   }
   .panel > * { position: relative; z-index: 1; }
+  /* corner accents: bright L at top-left, short bracket at bottom-right */
+  .panel::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; transition: filter 0.25s ease;
+    background:
+      linear-gradient(var(--c), var(--c)) top left / 46px 2px no-repeat,
+      linear-gradient(var(--c), var(--c)) top left / 2px 14px no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom right / 26px 2px no-repeat,
+      linear-gradient(var(--c), var(--c)) bottom right / 2px 10px no-repeat; opacity: 0.85; }
+  .panel:hover { background-color: color-mix(in srgb, var(--c) 48%, #0b1820); }
+  .panel:hover::after { filter: drop-shadow(0 0 4px var(--c)); }
+  /* hatched strip between a panel title and its tag */
+  .ph::after { content: ""; order: 1; flex: 1; align-self: center; height: 7px; min-width: 12px; max-width: 120px; margin-left: auto;
+    background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 30%, transparent) 0 1.5px, transparent 1.5px 5px); }
+  .ph .tag { order: 2; }
   .ph { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
-  .ph h2 { margin: 0; font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
-  .tag { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--c);
+  .ph h2 { margin: 0; display: flex; align-items: center; gap: 9px; font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
+  .ph h2::before { content: ""; width: 6px; height: 6px; background: var(--c); box-shadow: 0 0 8px var(--c); flex: none; }
+  .tag { clip-path: polygon(5px 0, 100% 0, 100% 100%, 0 100%, 0 5px); font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--c);
          border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); padding: 2px 7px; white-space: nowrap; }
   .tag.att { color: var(--att); border-color: color-mix(in srgb, var(--att) 60%, transparent); }
   .pb { padding: 12px 18px 14px; min-height: 0; }
@@ -208,12 +228,28 @@
   .todo .meta { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--dim); margin-top: 2px; letter-spacing: 0.04em; }
   .todo .meta b { color: var(--att); font-weight: 500; margin-right: 8px; }
   .todo .acts { display: flex; gap: 8px; }
-  .btn { border: 0; cursor: pointer; padding: 6px 12px; font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
-  .btn.ghost { background: #15252e; color: var(--ink); }
-  .btn.ghost:hover { background: #1d323d; }
-  .btn.solid { background: var(--c); color: var(--void); clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 0 100%); }
-  .btn.solid:hover { background: var(--hi); }
+  .btn { position: relative; overflow: hidden; isolation: isolate; border: 0; cursor: pointer; padding: 6px 13px;
+    font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    transition: color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease; }
+  /* light sweep on hover */
+  .btn::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; transform: translateX(-130%);
+    background: linear-gradient(105deg, transparent 25%, rgba(255,255,255,0.5) 50%, transparent 75%); transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+  .btn:hover::after { transform: translateX(130%); }
+  /* ghost: thin frame with corner ticks */
+  .btn.ghost { --t: color-mix(in srgb, var(--c) 85%, transparent); color: var(--ink); background-color: color-mix(in srgb, var(--c) 6%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent);
+    background-image:
+      linear-gradient(var(--t), var(--t)), linear-gradient(var(--t), var(--t)),
+      linear-gradient(var(--t), var(--t)), linear-gradient(var(--t), var(--t));
+    background-size: 6px 1.5px, 1.5px 6px, 6px 1.5px, 1.5px 6px;
+    background-position: top left, top left, bottom right, bottom right; background-repeat: no-repeat; }
+  .btn.ghost::after { background: linear-gradient(105deg, transparent 25%, color-mix(in srgb, var(--c) 40%, transparent) 50%, transparent 75%); }
+  .btn.ghost:hover { color: var(--hi); background-color: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent), 0 0 12px color-mix(in srgb, var(--c) 25%, transparent); }
+  /* solid: angled corners */
+  .btn.solid { background-color: var(--c); color: var(--void); clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+  .btn.solid:hover { background-color: var(--hi); }
   .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn:disabled::after { display: none; }
   .list-foot { display: flex; justify-content: space-between; gap: 12px; padding: 2px 18px 12px; font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
   .list-foot b { color: var(--c); font-weight: 600; letter-spacing: 0.12em; }
 
@@ -240,7 +276,7 @@
 
   /* Activity */
   .feed { list-style: none; margin: 0; padding: 0; }
-  .feed li { display: grid; grid-template-columns: 62px 64px 1fr; gap: 8px; align-items: baseline; padding: 4.5px 0; }
+  .feed li { margin: 0 -6px; padding-left: 6px !important; padding-right: 6px !important; display: grid; grid-template-columns: 62px 64px 1fr; gap: 8px; align-items: baseline; padding: 4.5px 0; }
   .feed time { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
   .feed .who { font-family: var(--label); font-weight: 600; font-size: 10px; letter-spacing: 0.12em; color: var(--c); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .feed .t { font-size: 13px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -270,7 +306,12 @@
   .fmeta b { color: var(--ink); font-weight: 400; }
   .fmeta .dot { display: inline-block; width: 6px; height: 6px; background: var(--alert); margin-right: 6px; vertical-align: 1px; }
   .fmeta .dot.on { background: var(--c); box-shadow: 0 0 6px var(--c); }
-  form { display: flex; align-items: stretch; border: 1px solid var(--edge); background: var(--panel); width: 100%; }
+  form { --t: var(--c); display: flex; align-items: stretch; border: 1px solid var(--edge); width: 100%; transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    background:
+      linear-gradient(var(--t), var(--t)) top left / 12px 1.5px no-repeat, linear-gradient(var(--t), var(--t)) top left / 1.5px 12px no-repeat,
+      linear-gradient(var(--t), var(--t)) bottom right / 12px 1.5px no-repeat, linear-gradient(var(--t), var(--t)) bottom right / 1.5px 12px no-repeat,
+      var(--panel); }
+  form:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 25%, transparent), 0 0 18px color-mix(in srgb, var(--c) 18%, transparent); }
   form label { display: flex; align-items: center; padding: 0 4px 0 14px; font-family: var(--mono); color: var(--c); font-size: 14px; }
   form input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 14.5px; padding: 9px 8px; caret-color: var(--c); }
   form input:focus-visible { outline: none; }
@@ -325,6 +366,8 @@
   @media (prefers-reduced-motion: reduce) {
     .r-ticks, .r-blocks, .r-dash, .r-text { animation: none !important; }
     .boot { transition: none; }
+    .brand:hover b { animation: none; }
+    .btn::after { display: none; }
   }
 </style>
 </head>
@@ -339,6 +382,7 @@
 <header>
   <div class="brand"><b>F.R.I.D.A.Y.</b><span id="brand-sub">local edition</span></div>
   <nav role="tablist" aria-label="Views">
+    <span class="nav-ink" id="nav-ink" aria-hidden="true"></span>
     <button role="tab" aria-selected="true" data-view="overview">
       <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/></svg>Overview</button>
     <button role="tab" aria-selected="false" data-view="conversation">
@@ -419,13 +463,14 @@
               <circle cx="250" cy="250" r="106" fill="url(#glass)" stroke="color-mix(in srgb, var(--c) 60%, transparent)" stroke-width="2"/>
             </g>
             <circle cx="250" cy="250" r="97" fill="none" stroke="var(--c)" stroke-opacity="0.18" stroke-width="1"/>
+            <circle id="r-ping" cx="250" cy="250" r="108" fill="none" stroke="var(--hi)" stroke-width="2" vector-effect="non-scaling-stroke"/>
           </svg>
           <div class="core-text">
             <small>CORE STATE</small>
             <b id="core-word">--</b>
             <div class="prism"><div class="dmx" id="core-prism" style="--dot: clamp(6px, 1.05vh, 10px); --gap: clamp(4px, 0.7vh, 7px);"></div></div>
             <span id="core-hint">Connecting</span>
-            <button type="button" id="stop">STOP</button>
+            <button type="button" class="btn ghost" id="stop">STOP</button>
           </div>
         </div>
       </div>
@@ -502,7 +547,7 @@
   <form id="cmd" autocomplete="off">
     <label for="cmd-input" aria-label="Command">&gt;</label>
     <input id="cmd-input" placeholder="Type to FRIDAY, or just say “Hey FRIDAY”" maxlength="2000">
-    <button class="btn solid" type="submit" id="send">SEND</button>
+    <button class="btn solid" type="submit" id="send">SEND &#x21B5;</button>
   </form>
   <div class="fmeta r"><span><b id="f-tools">--</b> tools</span><span>Local node</span></div>
 </footer>
