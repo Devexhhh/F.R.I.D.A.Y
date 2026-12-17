@@ -320,6 +320,44 @@
   form input::placeholder { color: var(--dim); }
   form .btn.solid { padding: 0 20px; }
 
+  /* Enlarge: every panel has a button in its header; the panel itself moves into a centred frame,
+     drawn bigger (CSS zoom) and with room for its full contents. A dashed outline keeps its place. */
+  .ph .zoom-btn { order: 3; flex: none; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    color: var(--dim); background: transparent; border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+    clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+    transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease; }
+  .ph .zoom-btn svg { width: 11px; height: 11px; stroke: currentColor; fill: none; stroke-width: 1.6; pointer-events: none; }
+  .panel:hover .zoom-btn, .ph .zoom-btn:focus-visible { color: var(--c); border-color: color-mix(in srgb, var(--c) 75%, transparent); }
+  .ph .zoom-btn:hover { color: var(--void); background-color: var(--c); }
+  .zoom-btn .i-close, .zoomed .zoom-btn .i-open { display: none; }
+  .zoomed .zoom-btn .i-close { display: block; }
+  .zoom-ph { display: grid; place-items: center; min-height: 60px; border: 1px dashed color-mix(in srgb, var(--c) 35%, transparent);
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.16em; color: var(--dim); }
+  .zoom { position: fixed; inset: 0; z-index: 25; display: none; place-items: center; }
+  .zoom.on { display: grid; }
+  .zoom-backdrop { position: absolute; inset: 0; background: rgba(2, 5, 8, 0.74); backdrop-filter: blur(3px); }
+  .zoom-frame.focus { position: relative; margin: 0; width: min(1000px, 92vw); max-height: 88vh; display: flex; flex-direction: column; }
+  .zoom-frame > .panel { --z: 1.32; zoom: var(--z); flex: 0 1 auto !important; min-height: 0; max-height: none !important; }
+  .zoom-frame > .panel .pb.scroll { flex: 1 1 auto; }
+  body.zoom-open { overflow: hidden; }
+  /* enlarged panels show everything instead of truncating */
+  .zoomed .feed .t { display: block; -webkit-line-clamp: unset; overflow: visible; }
+  .zoomed .feed li { grid-template-columns: 70px 90px 1fr; }
+  .zoomed .sched li .what, .zoomed .roster td:nth-child(2), .zoomed .todo .t { white-space: normal; overflow: visible; }
+  .zoomed .roster td:first-child { width: 120px; }
+  .zoomed .pulse-top canvas { height: 64px; }
+  .zoomed #chart { height: 150px; }
+
+  /* palette change: a scan band sweeps down the screen */
+  .sweep { position: fixed; left: 0; right: 0; top: 0; height: 26vh; z-index: 30; pointer-events: none; opacity: 0;
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--c) 22%, transparent) 70%, color-mix(in srgb, var(--c) 70%, transparent) 99%, transparent); }
+  #r-ping { transform-origin: 250px 250px; opacity: 0; }
+  @keyframes glitch {
+    0%   { text-shadow: 2px 0 var(--c), -2px 0 var(--att); clip-path: inset(0 0 55% 0); transform: translateX(-1px); }
+    50%  { text-shadow: -2px 0 var(--c), 2px 0 var(--att); clip-path: inset(45% 0 0 0); transform: translateX(1px); }
+    100% { text-shadow: none; clip-path: none; transform: none; }
+  }
+
   /* --- Boot log ---------------------------------------------------------------------------------- */
   .boot { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--void); transition: opacity .5s; }
   .boot.done { opacity: 0; pointer-events: none; }
@@ -365,6 +403,8 @@
     .reactor { height: min(86vw, 380px); }
     .todo { grid-template-columns: 1fr; gap: 8px; }
     .todo .who { display: none; }
+    .zoom-frame.focus { width: 96vw; }
+    .zoom-frame > .panel { --z: 1.08; }
   }
   @media (prefers-reduced-motion: reduce) {
     .r-ticks, .r-blocks, .r-dash, .r-text { animation: none !important; }
@@ -555,6 +595,12 @@
   <div class="fmeta r"><span><b id="f-tools">--</b> tools</span><span>Local node</span></div>
 </footer>
 
+<div class="zoom" id="zoom" role="dialog" aria-modal="true" aria-label="Enlarged panel">
+  <div class="zoom-backdrop" id="zoom-backdrop"></div>
+  <div class="zoom-frame focus" id="zoom-frame"></div>
+</div>
+<div class="sweep" id="sweep" aria-hidden="true"></div>
+<script src="/vendor/motion.js"></script>
 <script>
 (() => {
   const TOKEN = "__FRIDAY_TOKEN__";
@@ -781,7 +827,7 @@
     const out = [];
     const node = (x, y, s = 5) => out.push(`<rect x="${(x - s / 2).toFixed(1)}" y="${(y - s / 2).toFixed(1)}" width="${s}" height="${s}"/>`);
     const link = (panelId, side, label, deg) => {
-      const pb = $(panelId).getBoundingClientRect();
+      const pb = spot(panelId).getBoundingClientRect();
       if (!pb.height) return;
       const y = pb.top - hb.top + 26;
       const x0 = side === "left" ? pb.right - hb.left : pb.left - hb.left;
@@ -798,7 +844,7 @@
     link("p-load", "right", "LOAD", 54);
     link("p-roster", "right", "TOOLS", 112);
     // the list panel hangs off the bottom of the reactor
-    const lb = $("p-list").getBoundingClientRect();
+    const lb = spot("p-list").getBoundingClientRect();
     if (lb.height) {
       const top = lb.top - hb.top;
       [[0.18, 214], [0.82, 146]].forEach(([f, deg]) => {
@@ -826,6 +872,86 @@
   new ResizeObserver(() => requestAnimationFrame(drawLinks)).observe($("view-overview"));
   new ResizeObserver(([e]) => { if (e.contentRect.width) $("reactor").style.setProperty("--rs", `${e.contentRect.width}px`); }).observe($("reactor"));
   addEventListener("resize", () => requestAnimationFrame(drawLinks));
+
+  // --- enlarge a panel -----------------------------------------------------------------------------------
+  // The panel element itself moves into the overlay, so every live update keeps landing in it.
+  const ZOOMABLE = ["p-models", "p-schedule", "p-pulse", "p-load", "p-roster", "p-activity", "p-list"];
+  const ZOOM_ICON = '<svg class="i-open" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4.5V1h3.5M7.5 1H11v3.5M11 7.5V11H7.5M4.5 11H1V7.5"/></svg>'
+                  + '<svg class="i-close" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+  let zoomed = null, zoomPh = null, zoomReturn = null, zoomBusy = false;
+  const isZoomed = (id) => !!zoomed && zoomed.id === id;
+  const spot = (id) => (isZoomed(id) && zoomPh ? zoomPh : $(id));   // where a panel sits in the layout
+  function zoomLabel(panel, open) {
+    const b = panel.querySelector(".zoom-btn"), name = panel.querySelector(".ph h2").textContent.trim();
+    b.setAttribute("aria-label", open ? `Close the enlarged ${name}` : `Enlarge ${name}`);
+    b.title = open ? "Close (Esc)" : "Enlarge";
+  }
+  function rerenderForZoom() { if (overview) { renderSchedule(); renderTodos(); } }
+  async function openZoom(panel) {
+    if (zoomBusy) return;
+    if (zoomed) await closeZoom();
+    zoomBusy = true;
+    const from = panel.getBoundingClientRect(), cs = getComputedStyle(panel);
+    zoomPh = el("div", "zoom-ph", "ENLARGED");
+    zoomPh.dataset.for = panel.id;
+    zoomPh.style.flex = cs.flex;
+    if (cs.flexGrow === "0") zoomPh.style.height = `${from.height}px`;
+    zoomReturn = document.activeElement;
+    panel.replaceWith(zoomPh);
+    const frame = $("zoom-frame");
+    frame.appendChild(panel);
+    panel.classList.add("zoomed");
+    zoomed = panel;
+    $("zoom").classList.add("on");
+    document.body.classList.add("zoom-open");
+    zoomLabel(panel, true);
+    rerenderForZoom();
+    if (panel.id === "p-load") drawChart();
+    panel.querySelector(".zoom-btn").focus({ preventScroll: true });
+    const to = frame.getBoundingClientRect();
+    A("#zoom-backdrop", { opacity: [0, 1] }, { duration: 0.25 });
+    await A(frame, {
+      x: [from.left + from.width / 2 - (to.left + to.width / 2), 0],
+      y: [from.top + from.height / 2 - (to.top + to.height / 2), 0],
+      scale: [Math.min(1, from.width / to.width), 1], opacity: [0.35, 1],
+    }, { type: "spring", stiffness: 260, damping: 28 });
+    frame.style.transform = ""; frame.style.opacity = "";
+    zoomBusy = false;
+  }
+  async function closeZoom() {
+    if (!zoomed || zoomBusy) return;
+    zoomBusy = true;
+    const panel = zoomed, frame = $("zoom-frame");
+    const from = frame.getBoundingClientRect(), to = zoomPh.getBoundingClientRect();
+    await Promise.all([
+      A(frame, { x: [0, to.left + to.width / 2 - (from.left + from.width / 2)], y: [0, to.top + to.height / 2 - (from.top + from.height / 2)],
+                 scale: [1, Math.min(1, to.width / from.width)], opacity: [1, 0.2] }, { duration: 0.26, ease: EASE }),
+      A("#zoom-backdrop", { opacity: [1, 0] }, { duration: 0.26 }),
+    ]);
+    panel.classList.remove("zoomed");
+    zoomPh.replaceWith(panel);
+    zoomed = zoomPh = null;
+    $("zoom").classList.remove("on");
+    document.body.classList.remove("zoom-open");
+    frame.style.transform = ""; frame.style.opacity = ""; $("zoom-backdrop").style.opacity = "";
+    zoomLabel(panel, false);
+    rerenderForZoom();
+    if (zoomReturn && zoomReturn.isConnected) zoomReturn.focus({ preventScroll: true });
+    requestAnimationFrame(drawLinks);
+    zoomBusy = false;
+  }
+  ZOOMABLE.forEach((id) => {
+    const panel = $(id), head = panel.querySelector(".ph");
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "zoom-btn"; b.innerHTML = ZOOM_ICON;   // static markup, no data
+    head.appendChild(b);
+    zoomLabel(panel, false);
+    const toggle = () => (zoomed === panel ? closeZoom() : openZoom(panel));
+    b.addEventListener("click", toggle);
+    head.addEventListener("dblclick", (ev) => { if (!ev.target.closest("button")) toggle(); });
+  });
+  $("zoom-backdrop").addEventListener("click", () => closeZoom());
+  addEventListener("keydown", (ev) => { if (ev.key === "Escape" && zoomed) closeZoom(); });
 
   // --- segmented bars -----------------------------------------------------------------------------------
   function bar(id, pct, { hotAt = 85, mark = null, segs = 28 } = {}) {
@@ -881,7 +1007,7 @@
   function drawWave(t) {
     if (t - lastWave < 40) return;
     lastWave = t; waveT += 1;
-    const dpr = devicePixelRatio || 1, w = wave.clientWidth, h = wave.clientHeight;
+    const dpr = (devicePixelRatio || 1) * (wave.currentCSSZoom || 1), w = wave.clientWidth, h = wave.clientHeight;
     if (!w) return;
     if (wave.width !== Math.round(w * dpr)) { wave.width = Math.round(w * dpr); wave.height = Math.round(h * dpr); }
     // heartbeat-style trace: real mic / speech loudness, plus a beat for every exchange or tool call
@@ -994,7 +1120,8 @@
     $("sched-empty").hidden = items.length > 0;
     setTag($("sched-tag"), items.length ? `${items.length} pending` : "clear");
     const today = new Date().toDateString();
-    items.slice(0, 8).forEach((r, i) => {
+    const seen = schedSeen; schedSeen = new Set(items.map((r) => r.id));
+    items.slice(0, isZoomed("p-schedule") ? 40 : 8).forEach((r, i) => {
       const d = new Date(r.due * 1000), what = reminderLabel(r);
       const li = el("li", i === 0 ? "now" : "");
       const t = el("time", null, d.toDateString() === today ? hm(r.due) : `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${hm(r.due)}`);
@@ -1020,7 +1147,9 @@
     setTag($("list-tag"), `${items.length} open`);
     $("list-tag").classList.toggle("att", items.length > 0);
     if (!items.length) { box.appendChild(el("p", "empty", "Nothing on your list. Say “Add buy milk to my list.”")); $("list-more").textContent = ""; return; }
-    items.slice(0, 3).forEach((t, i) => {
+    const seen = todoSeen; todoSeen = new Set(items.map((t) => t.id));
+    const shown = isZoomed("p-list") ? 30 : 3;
+    items.slice(0, shown).forEach((t, i) => {
       const row = el("div", "todo"), body = el("div");
       const title = el("div", "t", t.text); title.title = t.text;
       const meta = el("span", "meta");
@@ -1042,7 +1171,7 @@
       box.appendChild(row);
       if (seen && !seen.has(t.id)) A(row, { opacity: [0, 1], y: [10, 0], backgroundColor: [rgba(cssVar("--c"), 0.2), "rgba(255,255,255,0.022)"] }, { duration: 0.7, ease: EASE }).finally(() => { row.style.backgroundColor = ""; });
     });
-    $("list-more").textContent = items.length > 3 ? `${items.length - 3} more on your list` : `${items.length} on your list`;
+    $("list-more").textContent = items.length > shown ? `${items.length - shown} more on your list` : `${items.length} on your list`;
   }
 
   // System load chart
