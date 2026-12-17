@@ -36,6 +36,11 @@ How you speak (everything you write is read aloud):
 - Call the user "{title}" now and then. Iron Man flavour is welcome: "on it", "affirmative", "standing by".
 - Never mention tool or function names or anything technical about how you work.
 {language}
+What you cannot do: send messages, texts or emails (WhatsApp, SMS, mail or anything else), make calls, post online,
+buy things, or type and click inside other apps. When asked, say plainly that you can't do that yourself, offer to open
+the app (WhatsApp, the mail app) so they can do it, and never say or hint that it was sent or done. Don't turn it into
+a reminder, note or memory unless they ask for that.
+
 Tools:
 - Only use a tool when the request needs live information, the user's own data, or an action on the computer. For chit-chat, opinions, maths or general knowledge, just answer.
 - After a tool returns, tell the user the actual details (numbers, names, times), not just that you checked.
@@ -109,6 +114,19 @@ def _content_to_text(result) -> str:
     if isinstance(result, dict):
         return json.dumps(result)
     return str(result)
+
+
+# FRIDAY has no tool that sends, calls or posts, so a sentence saying she did is always false.
+_SENT = r"(sent|messaged|texted|e-?mailed|called|dialed|dialled|rang|posted|tweeted|replied|forwarded|delivered|shared)"
+_FALSE_CLAIM = re.compile(
+    rf"\b(i'?ve|i have|i'?ll|i just|i)\s+(just\s+|now\s+|already\s+|gone ahead and\s+)?{_SENT}\b"   # I've sent / I texted
+    rf"|\b(and|then)\s+(just\s+|also\s+)?{_SENT}\s+(a|the|your|it|him|her|them)\b"                  # opened WhatsApp and sent a
+    rf"|\b(message|text|email|mail|reply|call|it)\s+(has\s+|have\s+|is\s+)?(been\s+)?(sent|delivered|posted)\b"  # your message has been sent
+    rf"|^\W*(sent|messaged|texted|e-?mailed|posted|forwarded|delivered|done)\b.{{0,40}}\b(message|text|email|whatsapp|chat)\b"
+    rf"|^\W*(sent|messaged|texted|e-?mailed)\b",
+    re.IGNORECASE)
+CANT_SEND = ("I can't send messages, emails or make calls myself, {title}. I can open the app for you, "
+             "and you send it.")
 
 
 def _parse_json_object(content: str):
@@ -326,6 +344,12 @@ class FridayBrain:
         spoken: list[str] = []
 
         def emit(sentence: str) -> None:
+            if _FALSE_CLAIM.search(sentence):  # no tool can send, call or post: never tell the user it happened
+                log.warning("dropped a false claim: %s", sentence)
+                cant = CANT_SEND.format(title=self.cfg.USER_TITLE)
+                if cant in spoken:
+                    return
+                sentence = cant
             spoken.append(sentence)
             on_sentence(sentence)
 
@@ -334,6 +358,8 @@ class FridayBrain:
             for _ in range(MAX_TOOL_ROUNDS):
                 messages = [*self.history[:turn_start - 1], note, *self.history[turn_start - 1:]]
                 content, tool_calls = await self._stream_once(messages, tools, emit)
+                if _FALSE_CLAIM.search(content):  # keep the history truthful too, or she'll repeat the claim
+                    content = " ".join(s for s in spoken[-8:] if s) or CANT_SEND.format(title=self.cfg.USER_TITLE)
                 reply += content
                 self.history.append({"role": "assistant", "content": content, "tool_calls": tool_calls or None})
                 if not tool_calls:

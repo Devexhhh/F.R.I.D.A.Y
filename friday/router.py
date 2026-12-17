@@ -107,7 +107,7 @@ KEYWORDS = {
     "reminders": r"\b(remind|reminders?|timers?|alarms?|wake me|ping me|schedule|reschedule)\b",
     "todo": r"\b(to-?do|todos|task list|my list|done with|finished the|check (it|that) off)\b",
     "notes": r"\b(note|notes|write (this|that) down|jot)\b",
-    "pc": r"\b(open|launch|fire up|volume|mute|unmute|lock|screenshot|play|pause|next song|skip)\b",
+    "pc": r"\b(open|launch|fire up|volume|mute|unmute|lock|screenshot|play|pause|next song|skip|whatsapp|text|message|e-?mail|call)\b",
     "weather": r"\b(weather|rain|temperature|forecast|umbrella|mausam)\b",
     "vision": r"\b(my screen|on screen|on the screen|this error)\b",
     "documents": r"\bmy (documents|files|docs|pdfs?)\b|\bmy [\w ]{0,20}(agreement|contract|syllabus|lease|report|resume|policy|manual|pdf)\b",
