@@ -5,10 +5,22 @@ Menu: open the HUD, pause/resume listening, quit.
 
 import threading
 import webbrowser
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 from friday.config import config
+
+
+ICON_PNG = Path(__file__).parent / "hud" / "static" / "icon.png"
+
+
+def app_icon(size: int = 64) -> Image.Image:
+    """FRIDAY's icon (hud/static/icon.png), or the drawn arc reactor if that file is missing."""
+    try:
+        return Image.open(ICON_PNG).convert("RGBA").resize((size, size), Image.LANCZOS)
+    except OSError:
+        return arc_reactor_icon(size)
 
 
 def arc_reactor_icon(size: int = 64) -> Image.Image:
@@ -50,5 +62,5 @@ def start_tray(friday) -> None:
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit FRIDAY", quit_),
     )
-    icon = pystray.Icon("friday", arc_reactor_icon(), "F.R.I.D.A.Y.", menu)
+    icon = pystray.Icon("friday", app_icon(), "F.R.I.D.A.Y.", menu)
     threading.Thread(target=icon.run, daemon=True, name="friday-tray").start()

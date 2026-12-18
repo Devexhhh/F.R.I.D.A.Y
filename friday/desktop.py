@@ -45,12 +45,12 @@ def message_box(text: str, error: bool = True) -> None:
 
 
 def icon_path():
-    """The arc-reactor icon as a .ico file (made once, in the data folder)."""
+    """The app icon as a .ico file, made in the data folder from the HUD's icon.png (remade when that changes)."""
+    from friday.tray import ICON_PNG, app_icon
     path = config.DATA_DIR / "friday.ico"
-    if not path.exists():
-        from friday.tray import arc_reactor_icon
+    if not path.exists() or (ICON_PNG.exists() and ICON_PNG.stat().st_mtime > path.stat().st_mtime):
         config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-        arc_reactor_icon(256).save(path, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (256, 256)])
+        app_icon(256).save(path, sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (256, 256)])
     return path
 
 
@@ -129,7 +129,17 @@ def run(friday) -> int:
             view["timer"].daemon = True
             view["timer"].start()
 
+    def really_minimized() -> bool:
+        """pywebview also fires 'restored' when a page loads into a minimized window; ask Windows instead."""
+        try:
+            import ctypes
+            return bool(ctypes.windll.user32.IsIconic(window.native.Handle.ToInt64()))
+        except Exception:
+            return False
+
     def on_unminimized(*_) -> None:
+        if really_minimized():
+            return
         with lock:
             view["minimized"] = False
             if view["timer"]:
