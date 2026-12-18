@@ -50,6 +50,8 @@ async def describe_screen(question: str) -> str:
         keep_alive="2m",  # free the VRAM soon after; the main model needs it
         options={"temperature": 0.2},
     )
+    from friday.brain import _record_usage
+    _record_usage(config.VISION_MODEL, response, chat=False)
     return response.message.content.strip() or "I couldn't make out anything on the screen."
 
 

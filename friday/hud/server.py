@@ -161,6 +161,54 @@ def overview(friday) -> dict:
     }
 
 
+def _midnight() -> float:
+    from datetime import datetime
+    return datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def schedules_data() -> dict:
+    """Schedules page: every pending reminder, today's journal (for the timeline) and the last 24 hours."""
+    from friday import activity, reminders
+    now = time.time()
+    day = activity.journal(since=now - 86400)
+    return {
+        "now": now,
+        "midnight": _midnight(),
+        "reminders": [{"id": r["id"], "message": r["message"], "kind": r["kind"], "due": r["due"],
+                       "created": r.get("created")} for r in reminders.pending()[:60]],
+        "journal": day,
+    }
+
+
+def usage_data() -> dict:
+    """Usage page: per-day counters, the models in memory and the GPU."""
+    from friday import activity
+    data = activity.usage()
+    return {
+        "days": data.get("days", {}),
+        "last_prompt_tokens": data.get("last_prompt_tokens", 0),
+        "num_ctx": config.OLLAMA_NUM_CTX,
+        "model": config.OLLAMA_MODEL.removesuffix(":latest"),
+        "models": _loaded_models(),
+        "system": dict(_latest),
+    }
+
+
+def tasks_data() -> dict:
+    """Tasks page: the whole to-do list (done items from the last 7 days) and pending reminders."""
+    from friday import reminders
+    from friday.tools.productivity import all_todos
+    week = time.time() - 7 * 86400
+    todos = [t for t in all_todos() if not t["done"] or (t.get("completed") or 0) >= week]
+    return {
+        "now": time.time(),
+        "midnight": _midnight(),
+        "todos": [{"id": t["id"], "text": t["text"], "done": t["done"], "created": t.get("created"),
+                   "completed": t.get("completed")} for t in todos],
+        "reminders": [{"message": r["message"], "due": r["due"], "kind": r["kind"]} for r in reminders.pending()],
+    }
+
+
 def memory_list() -> list[dict]:
     from friday.tools.productivity import memory
     return [{"text": m.text, "created": m.created} for m in reversed(memory().all())]
@@ -239,6 +287,47 @@ def create_app(friday, token: str):
             return JSONResponse({"error": "forbidden"}, status_code=403)
         return JSONResponse(await asyncio.to_thread(notes_list), headers={"Cache-Control": "no-store"})
 
+    def page_route(fn):
+        async def route(request):
+            if not authorised(request):
+                return JSONResponse({"error": "forbidden"}, status_code=403)
+            return JSONResponse(await asyncio.to_thread(fn), headers={"Cache-Control": "no-store"})
+        return route
+
+    async def json_body(request) -> dict | None:
+        if "application/json" not in request.headers.get("content-type", ""):
+            return None
+        try:
+            body = await request.json()
+        except Exception:
+            return None
+        return body if isinstance(body, dict) else None
+
+    async def todo_add(request):
+        if not authorised(request):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        body = await json_body(request)
+        text = " ".join(str((body or {}).get("text", "")).split())[:200]
+        if not text:
+            return JSONResponse({"error": "expected JSON with text"}, status_code=400)
+        from friday.tools.productivity import add_todo_text
+        item = await asyncio.to_thread(add_todo_text, text)
+        bus.publish("tool", name="add_todo", args={"item": item["text"]})
+        return JSONResponse({"ok": True, "id": item["id"]})
+
+    async def reminder_cancel(request):
+        if not authorised(request):
+            return JSONResponse({"error": "forbidden"}, status_code=403)
+        body = await json_body(request)
+        rid = str((body or {}).get("id", ""))[:16]
+        from friday import reminders
+        item = await asyncio.to_thread(lambda: next((r for r in reminders.pending() if r["id"] == rid), None))
+        if not rid or not item:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        await asyncio.to_thread(reminders.cancel, rid)
+        bus.publish("tool", name="cancel_reminder", args={"which": item["message"]})
+        return JSONResponse({"ok": True})
+
     async def todo_done(request):
         if not authorised(request):
             return JSONResponse({"error": "forbidden"}, status_code=403)
@@ -261,6 +350,12 @@ def create_app(friday, token: str):
             return Response("Not found", status_code=404)
         return Response(path.read_bytes(), media_type="font/woff2",
                         headers={"Cache-Control": "public, max-age=604800"})
+
+    async def app_icon(request):
+        if not host_ok(request) or not (STATIC / "icon.png").exists():
+            return Response(status_code=404)
+        return Response((STATIC / "icon.png").read_bytes(), media_type="image/png",
+                        headers={"Cache-Control": "max-age=86400"})
 
     async def vendor(request):
         path = VENDOR.get(request.path_params["name"])
@@ -323,8 +418,14 @@ def create_app(friday, token: str):
         Route("/api/memory", memory_route),
         Route("/api/notes", notes_route),
         Route("/api/todo/done", todo_done, methods=["POST"]),
+        Route("/api/todo/add", todo_add, methods=["POST"]),
+        Route("/api/reminder/cancel", reminder_cancel, methods=["POST"]),
+        Route("/api/schedules", page_route(schedules_data)),
+        Route("/api/usage", page_route(usage_data)),
+        Route("/api/tasks", page_route(tasks_data)),
         Route("/fonts/{name}", font),
         Route("/vendor/{name}", vendor),
+        Route("/icon.png", app_icon),
     ])
 
 

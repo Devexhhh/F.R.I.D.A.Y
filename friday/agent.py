@@ -26,7 +26,7 @@ import threading
 import time
 import webbrowser
 
-from friday import reminders
+from friday import activity, reminders
 from friday.brain import FridayBrain
 from friday.config import config
 from friday.events import bus
@@ -60,6 +60,7 @@ class Friday:
         self.brain: FridayBrain | None = None
         self.mic = self.stt = None
         self._spoke_this_turn = False
+        self._first_word_at: float | None = None
 
     # --- output ---------------------------------------------------------------------
 
@@ -72,6 +73,7 @@ class Friday:
         bus.publish("friday", text=sentence)
         if not self._spoke_this_turn:
             self._spoke_this_turn = True
+            self._first_word_at = time.time()
             bus.publish("state", state="speaking")
         self.speaker.say(sentence)
 
@@ -104,10 +106,13 @@ class Friday:
                 logging.getLogger(noisy).setLevel(logging.WARNING)
             logging.getLogger("phonemizer").setLevel(logging.ERROR)  # harmless Hindi/English word-count notices
 
+        activity.prune()
+        bus.sink = activity.record_event  # the journal behind the HUD's Schedules page
         self.brain = FridayBrain(config, server)
         await self.brain.start()
         self.brain.on_tool = lambda name, args: (self.info(f"» {name} {args or ''}"),
-                                                 bus.publish("tool", name=name, args=args))
+                                                 bus.publish("tool", name=name, args=args),
+                                                 activity.record_tool())
         self.info(f"LLM    {config.OLLAMA_MODEL} via Ollama ({len(self.brain.tools or [])} tools)")
 
         if self.args.mute:
@@ -198,6 +203,9 @@ class Friday:
 
     async def run_turn(self, text: str) -> None:
         self._spoke_this_turn = False
+        self._first_word_at = None
+        started = time.time()
+        interrupted = False
         bus.publish("state", state="thinking")
         task = asyncio.create_task(self.brain.ask(text, self.say))
         deferred: list[tuple[str, str]] = []
@@ -220,6 +228,7 @@ class Friday:
             if hit:
                 self.speaker.stop()
                 task.cancel()
+                interrupted = True
                 self.info("— interrupted —")
                 bus.publish("info", text="interrupted")
                 follow_up = cmd or None
@@ -234,6 +243,11 @@ class Friday:
             self.say(f"Something went wrong on my end, {config.USER_TITLE}. {exc}")
             await asyncio.to_thread(self.speaker.wait)
 
+        first = self._first_word_at - started if self._first_word_at else None
+        try:
+            activity.record_turn(first, time.time() - started, interrupted)
+        except Exception:
+            log.debug("couldn't record usage", exc_info=True)
         for item in deferred:
             self.inputs.put_nowait(item)
         self._wake()

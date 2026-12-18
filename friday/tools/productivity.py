@@ -28,6 +28,20 @@ def open_todos() -> list[dict]:
         return [t for t in _todos.load() if not t["done"]]
 
 
+def add_todo_text(text: str) -> dict:
+    item = {"id": uuid.uuid4().hex[:6], "text": text.strip(), "done": False, "created": time.time()}
+    with _todos.lock:
+        todos = _todos.load()
+        todos.append(item)
+        _todos.save(todos)
+    return item
+
+
+def all_todos() -> list[dict]:
+    with _todos.lock:
+        return _todos.load()
+
+
 def complete_todo_id(todo_id: str) -> dict | None:
     """Check off one to-do by its id (used by the HUD's Done button)."""
     with _todos.lock:
@@ -143,10 +157,7 @@ def register(mcp):
     @mcp.tool()
     def add_todo(item: str) -> str:
         """Add an item to the user's to-do list."""
-        with _todos.lock:
-            todos = _todos.load()
-            todos.append({"id": uuid.uuid4().hex[:6], "text": item.strip(), "done": False, "created": time.time()})
-            _todos.save(todos)
+        add_todo_text(item)
         return f"Added to your list: {item.strip()}"
 
     @mcp.tool()

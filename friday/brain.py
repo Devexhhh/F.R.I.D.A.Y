@@ -191,6 +191,16 @@ def _role(message) -> str:
     return message["role"] if isinstance(message, dict) else message.role
 
 
+
+def _record_usage(model: str, chunk, chat: bool = True) -> None:
+    """Token counts and time from Ollama's last chunk, for the HUD's Usage page."""
+    try:
+        from friday import activity
+        activity.record_llm(model.removesuffix(":latest"), chunk.prompt_eval_count, chunk.eval_count,
+                            (chunk.total_duration or 0) / 1e9, chat)
+    except Exception:
+        log.debug("couldn't record usage", exc_info=True)
+
 class FridayBrain:
     def __init__(self, cfg: Config, mcp: FastMCP):
         self.cfg = cfg
@@ -306,6 +316,8 @@ class FridayBrain:
         # From the first "{" on, nothing is spoken until the reply is complete and we know what it is.
         cut = None
         async for chunk in stream:
+            if chunk.done:
+                _record_usage(self.model, chunk)
             msg = chunk.message
             if msg.content:
                 piece = msg.content
@@ -413,6 +425,8 @@ class FridayBrain:
         content = ""
         async for chunk in await self.client.chat(model=self.model, messages=messages, stream=True,
                                                   keep_alive=self.cfg.OLLAMA_KEEP_ALIVE, options=self._options()):
+            if chunk.done:
+                _record_usage(self.model, chunk)
             if chunk.message.content:
                 content += chunk.message.content
                 sentences.feed(chunk.message.content)

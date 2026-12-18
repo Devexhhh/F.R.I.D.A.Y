@@ -10,6 +10,7 @@ from collections import deque
 from typing import Any
 
 REPLAY_TYPES = {"user", "friday", "tool", "reminder", "info"}
+SINK_TYPES = REPLAY_TYPES | {"state"}
 
 
 class EventBus:
@@ -19,6 +20,7 @@ class EventBus:
         self._history: deque[dict] = deque(maxlen=history)
         self._lock = threading.Lock()
         self.state = "booting"
+        self.sink = None  # set by the agent: writes the journal (friday.activity.record_event)
 
     def bind(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
@@ -31,6 +33,12 @@ class EventBus:
                 self.state = data.get("state", self.state)
             if type_ in REPLAY_TYPES:
                 self._history.append(event)
+        sink = self.sink
+        if sink and type_ in SINK_TYPES:
+            try:
+                sink(event)
+            except Exception:
+                pass  # the journal must never break the assistant
         loop = self._loop
         if loop is None or loop.is_closed():
             return
