@@ -76,8 +76,30 @@ GROUPS: dict[str, tuple[list[str], list[str]]] = {
 ALWAYS: list[str] = []        # tools offered on every turn (none: small models misuse them)
 
 # A question that matched no group may still be about something that changed after the model was trained
-# (a new film, a match, a launch): offer web search and let the model decide. Small talk is excluded.
-QUESTION = re.compile(r"^(who|what|when|where|which|why|how|is|are|was|were|does|do|did|has|have|can|will|could|should)\b|\?\s*$")
+# (a new film, a match, a launch): offer web search when it has a sign of being about now. Timeless questions
+# ("who is Tony Stark", "why is the sky blue") get no tools, or llama3.1 searches them anyway and takes 8 s longer.
+QUESTION = re.compile(r"^(who|what|when|where|which|why|how|is|are|was|were|does|do|did|has|have|can|will|could|should)\b|\?\s*$"
+                      r"|^(tell me|give me|any|i want to know|i wonder|explain|find out)\b")
+RECENT = re.compile(r"\b(new|newest|latest|recent(ly)?|current(ly)?|now|today|tonight|yesterday|this (week|month|year|season)|"
+                    r"last (week|month|night|year)|upcoming|yet|still|anymore|so far|any news|update|controversy|scandal|rumou?rs?|"
+                    r"announced?|leaked?|trending|viral|won|winner|score|result|ranking|stock|share price|"
+                    r"20(2[4-9]|3\d))\b")
+# Reactions and acknowledgements ("okay I got it", "crazy", "thanks") are conversation, not requests: no tools.
+_ACK_WORDS = set("""ok okay okey k alright alrighty right got it i see understood understand thanks thank you ty thx cool nice great
+awesome wow whoa crazy insane wild damn dang lol lmao haha hahaha hehe hmm hm mm interesting good fine perfect sure yeah yes yep
+yup no nope nah oh ohh really true fair enough makes sense gotcha noted sweet amazing that's thats it's its is was so very
+pretty super too boss friday buddy man bro dude just well then hey and that this one nice wonderful brilliant exactly
+correct indeed lovely sounds good love bye see you later night morning""".split())
+AFFIRM = re.compile(r"^(yes|yeah|yep|yup|sure|ok(ay)?|alright|go ahead|do it|please)\b")
+def is_reaction(lowered: str) -> bool:
+    """A short message made only of acknowledgement words: 'okay I got it', 'crazy', 'thanks boss'."""
+    words = re.findall(r"[a-z']+", lowered)
+    return 0 < len(words) <= 8 and all(w in _ACK_WORDS for w in words)
+
+
+# Words that point back at what was just discussed, so the tools used last turn are still the right ones.
+REFERS_BACK = re.compile(r"\b(it|that|this|those|them|again|another|more|one|instead|also|too|cancel|change|move|stop|"
+                         r"delete|remove|undo|same|last|previous|next)\b")
 SMALL_TALK = re.compile(r"\b(how are you|how's it going|who are you|what can you do|what's up|are you there|how do you feel|"
                         r"what do you think|tell me a joke|can you hear me)\b")
 # Replies to what FRIDAY just said ("yeah, check it", "go ahead", "I mean the thing you searched") are routed with
@@ -169,14 +191,17 @@ class ToolRouter:
         lowered = text.lower().strip()
         recent = set().union(*self._recent) if self._recent else set()
         groups: set[str] = set()
+        if is_reaction(lowered) and not (AFFIRM.match(lowered) and last_reply.rstrip().endswith("?")):
+            return []  # "okay I got it", "crazy": just talk (a yes to her question still goes on below)
         if last_reply and FOLLOW_UP.match(lowered):
             # a reply to FRIDAY: her last words and the tools just used say what it's about, not its own few words
             groups = self._keyword_groups(text) | self._keyword_groups(last_reply) | recent
         if not groups:
             groups = self.groups_for(text)
-            if not groups and QUESTION.search(lowered) and not SMALL_TALK.search(lowered):
+            if not groups and QUESTION.search(lowered) and RECENT.search(lowered) and not SMALL_TALK.search(lowered):
                 groups = {"web"}
-            groups |= recent
+            if REFERS_BACK.search(lowered):
+                groups |= recent
         grouped = {n for names_, _ in GROUPS.values() for n in names_}
         names = list(ALWAYS) + [n for n in self.tools if n not in grouped]  # new tools without a group: always offer
         for g in groups:

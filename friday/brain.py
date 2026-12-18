@@ -41,6 +41,12 @@ buy things, or type and click inside other apps. When asked, say plainly that yo
 the app (WhatsApp, the mail app) so they can do it, and never say or hint that it was sent or done. Don't turn it into
 a reminder, note or memory unless they ask for that.
 
+Conversation:
+- When the user is just reacting or acknowledging ("okay", "got it", "crazy", "thanks", "nice"), reply in a few
+  friendly words, or add one short related thought. Don't search, look anything up or repeat your last answer.
+- General knowledge, famous people and characters, science, history, definitions and opinions: answer from what you
+  know, briefly. Search only for things that may have changed or happened recently.
+
 Tools:
 - Only use a tool when the request needs live information, the user's own data, or an action on the computer. For chit-chat, opinions, maths or general knowledge, just answer.
 - After a tool returns, tell the user the actual details (numbers, names, times), not just that you checked.
@@ -125,6 +131,9 @@ _FALSE_CLAIM = re.compile(
     rf"|^\W*(sent|messaged|texted|e-?mailed|posted|forwarded|delivered|done)\b.{{0,40}}\b(message|text|email|whatsapp|chat)\b"
     rf"|^\W*(sent|messaged|texted|e-?mailed)\b",
     re.IGNORECASE)
+# "I've looked it up, boss." when no tool ran: drop the claim (the turn's tools are tracked in `used`).
+_FALSE_LOOKUP = re.compile(r"^\W*(i'?ve|i have|i just|i)\s+(just\s+)?(looked (it |that |this )?up|searched( the web| online)?( for (it|that|this))?|"
+                           r"checked( the web| online| the news)?|did a (quick )?search)[^.!?]*[.!?]?\s*", re.IGNORECASE)
 CANT_SEND = ("I can't send messages, emails or make calls myself, {title}. I can open the app for you, "
              "and you send it.")
 
@@ -344,6 +353,12 @@ class FridayBrain:
         spoken: list[str] = []
 
         def emit(sentence: str) -> None:
+            if not used and _FALSE_LOOKUP.match(sentence):  # "I've looked it up" with no search this turn
+                log.warning("dropped a false lookup claim: %s", sentence)
+                sentence = _FALSE_LOOKUP.sub("", sentence, count=1).strip()
+                if not sentence:
+                    return
+                sentence = sentence[0].upper() + sentence[1:]
             if _FALSE_CLAIM.search(sentence):  # no tool can send, call or post: never tell the user it happened
                 log.warning("dropped a false claim: %s", sentence)
                 cant = CANT_SEND.format(title=self.cfg.USER_TITLE)
