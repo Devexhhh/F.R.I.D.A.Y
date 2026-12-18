@@ -114,7 +114,7 @@ The first run downloads the Whisper model and the Kokoro voice (~250–600 MB) i
 
 **Desktop app (Windows):** run `uv run friday_voice --make-exe` once, then double-click `FRIDAY.exe` in the project folder (right-click it to pin it to the taskbar or send it to the desktop). It opens the HUD maximized in its own window, using the Edge WebView2 engine built into Windows, with no console and no browser. The **X** button minimizes the window; FRIDAY keeps running. After 20 seconds minimized the window drops the HUD page to free memory (about 450 MB down to about 250 MB), and reloads it with recent activity when you bring it back. Opening `FRIDAY.exe` again brings up the running window. Quit from the tray icon. The exe remembers where this folder and `uv` are, so rebuild it if you move the project.
 
-**The HUD** shows her state in the core of the arc reactor, with a dot-matrix bloom while she thinks, and node lines tying it to the panels around it. On the left: the Ollama models in memory (GPU share and when they unload), today's schedule with a live countdown, and a voice pulse (exchanges, reply time, mic and speech levels). On the right: CPU history with memory, GPU and battery; the tool roster (which groups are ready, in use, or missing a model); and a live activity log. Under the reactor sits your to-do list with **Done** and **Remind 1h** buttons. The Conversation, Memory and Notes tabs show the full transcript, everything she remembers about you, and your notes. You can type to her from the command bar, press **Stop** to cut her off, and switch between the Cyan, Blue, Ember and Ice palettes. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
+**The HUD** shows her state in the core of the arc reactor, with a dot-matrix bloom while she thinks, and node lines tying it to the panels around it. On the left: the Ollama models in memory (GPU share and when they unload), today's schedule with a live countdown, and a voice pulse (exchanges, reply time, mic and speech levels). On the right: CPU history with memory, GPU and battery; the tool roster (which groups are ready, in use, or missing a model); and a live activity log. Under the reactor sits your to-do list with **Done** and **Remind 1h** buttons. Three more tabs: **Tasks** shows your to-do list as a board (to do, reminder set, done today, earlier this week), with a box to add to-dos and **Remind 1h** / **Done** buttons. **Schedules** lists every reminder with a countdown (hover one to cancel it), draws today on a 24-hour timeline with a line at the current time, and logs the last 24 hours. **Usage** shows today's replies, tokens, time to first words and tool calls; tokens per model for 14 days; how full the context window is and how much of the model sits on the GPU; and a per-model table. All of it is counted on your PC from your own use; nothing is estimated. The Conversation, Memory and Notes tabs show the full transcript, everything she remembers about you, and your notes. You can type to her from the command bar, press **Stop** to cut her off, and switch between the Cyan, Blue, Ember and Ice palettes. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
 
 ---
 
@@ -128,6 +128,8 @@ Everything lives in `data/` (git-ignored):
 | `reminders.json` | Pending timers, reminders and alarms. Reminders that came due while she was off are read out when she starts. |
 | `notes.md`, `todos.json` | Notes and to-do list. Plain files you can edit. |
 | `documents.db` | Search index for `DOCS_DIR`. It updates itself when files change. |
+| `activity.jsonl` | A journal for the HUD's Schedules page: what you asked, what she answered, the tools she used and the reminders that went off. Kept for 14 days. |
+| `usage.json` | Counters for the Usage page: tokens and time per model, replies, tool calls and time to first words, per day. Kept for 60 days. |
 | `friday.log` | Console output in tray mode |
 
 Screenshots go to `Pictures\FRIDAY`.
@@ -184,6 +186,7 @@ Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models l
     ├── reminders.py       # timers / reminders / alarms + time parsing
     ├── storage.py         # data folder, JSON files, embeddings
     ├── events.py          # event bus that feeds the HUD
+    ├── activity.py        # journal + usage counters for the Schedules and Usage tabs
     ├── tray.py            # system-tray icon
     ├── desktop.py         # desktop-app window for the HUD (--app)
     ├── launcher.py        # builds FRIDAY.exe (--make-exe)
@@ -230,4 +233,5 @@ Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models l
 
 - HUD fonts: [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch), [Saira Semi Condensed](https://fonts.google.com/specimen/Saira+Semi+Condensed) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), all under the SIL Open Font License (see `friday/hud/static/fonts/`).
 - HUD animations use [Motion](https://motion.dev) (MIT licence), bundled in `friday/hud/static/vendor/` so the HUD works offline.
+- Icons: [Phosphor Icons](https://phosphoricons.com) (MIT licence, see `friday/hud/static/vendor/LICENSE-phosphor.md`).
 - The "thinking" animation is the Prism Bloom loader from [dotmatrix](https://dotmatrix.zzzzshawn.cloud) by zzzzshawn, ported to plain JavaScript and used here as part of FRIDAY's HUD.
