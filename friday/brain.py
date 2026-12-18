@@ -43,7 +43,10 @@ a reminder, note or memory unless they ask for that.
 
 Conversation:
 - When the user is just reacting or acknowledging ("okay", "got it", "crazy", "thanks", "nice"), reply in a few
-  friendly words, or add one short related thought. Don't search, look anything up or repeat your last answer.
+  friendly words and stop. Don't search, look anything up, repeat your last answer, or bring up anything new.
+- Never invent anything about the user's life: meetings, plans, reminders, their schedule, where they are, what
+  they're doing, or news. Only mention those if the user said it, a tool returned it, or it's in the note about
+  what you remember.
 - General knowledge, famous people and characters, science, history, definitions and opinions: answer from what you
   know, briefly. Search only for things that may have changed or happened recently.
 
@@ -146,8 +149,30 @@ _FALSE_CLAIM = re.compile(
 # "I've looked it up, boss." when no tool ran: drop the claim (the turn's tools are tracked in `used`).
 _FALSE_LOOKUP = re.compile(r"^\W*(i'?ve|i have|i just|i)\s+(just\s+)?(looked (it |that |this )?up|searched( the web| online)?( for (it|that|this))?|"
                            r"checked( the web| online| the news)?|did a (quick )?search)[^.!?]*[.!?]?\s*", re.IGNORECASE)
+# On a chat-only turn (no tools offered) the model sometimes "adds a related thought" about the user's day:
+# "you've got a meeting at 10 AM tomorrow", "a big story in the news tonight". With no tool to read their
+# reminders or the news, such a sentence is made up unless the topic already came up somewhere it can see.
+_LIFE_TOPICS = re.compile(r"\b(meetings?|appointments?|schedule[ds]?|agenda|calendar|reminders?|alarms?|deadlines?|"
+                          r"plans|events?|news|headlines?|stor(y|ies))\b", re.IGNORECASE)
+
+
+def _ungrounded_topic(sentence: str, seen: str) -> str | None:
+    """A life/news topic the sentence brings up that appears nowhere in `seen`, or None."""
+    for match in _LIFE_TOPICS.finditer(sentence):
+        word = match.group(0).lower()
+        stem = word[:5]  # "reminders" ~ "reminder", "schedule" ~ "scheduled", "stories" ~ "story"
+        if stem not in seen:
+            return word
+    return None
+
+
 CANT_SEND = ("I can't send messages, emails or make calls myself, {title}. I can open the app for you, "
              "and you send it.")
+
+
+def _text_of(message) -> str:
+    content = message.get("content") if isinstance(message, dict) else getattr(message, "content", "")
+    return content or ""
 
 
 def _parse_json_object(content: str):
@@ -375,8 +400,18 @@ class FridayBrain:
         tools = self._tools_for(text)
         used: list[str] = []
         spoken: list[str] = []
+        chat_only = bool(self.tools) and not tools
+        # What the model could legitimately know about this turn: recent talk plus the memory note.
+        seen = " ".join([note["content"], *(_text_of(m) for m in self.history[-8:])]).lower() if chat_only else ""
+        dropped: list[str] = []
 
         def emit(sentence: str) -> None:
+            if chat_only and not used:
+                topic = _ungrounded_topic(sentence, seen)
+                if topic:  # e.g. "You've got a meeting at 10 AM tomorrow." with nothing behind it
+                    log.warning("dropped a made-up %r sentence: %s", topic, sentence)
+                    dropped.append(sentence)
+                    return
             if not used and _FALSE_LOOKUP.match(sentence):  # "I've looked it up" with no search this turn
                 log.warning("dropped a false lookup claim: %s", sentence)
                 sentence = _FALSE_LOOKUP.sub("", sentence, count=1).strip()
@@ -399,6 +434,13 @@ class FridayBrain:
                 content, tool_calls = await self._stream_once(messages, tools, emit)
                 if _FALSE_CLAIM.search(content):  # keep the history truthful too, or she'll repeat the claim
                     content = " ".join(s for s in spoken[-8:] if s) or CANT_SEND.format(title=self.cfg.USER_TITLE)
+                elif dropped:  # history holds only what was said, so the invention isn't built on later
+                    if not spoken:
+                        fallback = f"Anytime, {self.cfg.USER_TITLE}."
+                        spoken.append(fallback)
+                        on_sentence(fallback)
+                    content = " ".join(spoken)
+                    dropped.clear()
                 reply += content
                 self.history.append({"role": "assistant", "content": content, "tool_calls": tool_calls or None})
                 if not tool_calls:
