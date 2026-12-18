@@ -288,6 +288,16 @@ def create_app(friday, token: str):
 
         return EventSourceResponse(stream())
 
+    async def app_show(request):
+        """A second FRIDAY.exe launch asks this copy to bring its window up. The custom header means a
+        web page can't trigger it (browsers won't send it cross-origin without a preflight we refuse)."""
+        if not host_ok(request) or request.headers.get("x-friday-app") != "show":
+            return JSONResponse({"ok": False}, status_code=403)
+        if not friday.show_window:
+            return JSONResponse({"ok": False}, status_code=409)
+        friday.show_window()
+        return JSONResponse({"ok": True})
+
     async def say(request):
         if not host_ok(request) or request.headers.get("x-friday-token") != token:
             return JSONResponse({"error": "forbidden"}, status_code=403)
@@ -308,6 +318,7 @@ def create_app(friday, token: str):
         Route("/api/status", status),
         Route("/api/events", events),
         Route("/api/say", say, methods=["POST"]),
+        Route("/api/app/show", app_show, methods=["POST"]),
         Route("/api/overview", overview_route),
         Route("/api/memory", memory_route),
         Route("/api/notes", notes_route),

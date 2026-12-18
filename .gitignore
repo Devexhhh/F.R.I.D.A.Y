@@ -183,3 +183,6 @@ models/
 
 # FRIDAY data (memory, reminders, notes, logs)
 data/
+
+# Built by `uv run friday_voice --make-exe`
+/FRIDAY.exe

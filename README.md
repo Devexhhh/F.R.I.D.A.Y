@@ -102,6 +102,8 @@ The first run downloads the Whisper model and the Kokoro voice (~250–600 MB) i
 | `uv run friday_voice --lang multi` | English + Hindi/Hinglish for this run |
 | `uv run friday_voice --model qwen3:4b` | Use a different Ollama model for this run |
 | `uv run friday_voice --tray` | Run in the background with a system-tray icon (log in `data/friday.log`) |
+| `uv run friday_voice --app` | Desktop app (Windows): the HUD in its own window instead of the browser, plus the tray icon |
+| `uv run friday_voice --make-exe` | Build `FRIDAY.exe`, a double-click launcher for the desktop app |
 | `uv run friday_voice --no-hud` | Don't start the HUD |
 | `uv run friday_voice --list-mics` | List audio devices (set `MIC_DEVICE` in `.env`) |
 | `uv run friday_voice --install-startup` | Start in the tray whenever you log in |
@@ -109,6 +111,8 @@ The first run downloads the Whisper model and the Kokoro voice (~250–600 MB) i
 | `uv run friday` | Run the tools as a standalone MCP server on `http://127.0.0.1:8000/sse`, for other MCP clients. The voice agent does **not** need this. |
 
 **Talking to her:** *"Hey FRIDAY"* wakes her. For `AWAKE_SECONDS` (20) after she answers, follow-ups work without her name. *"Go to sleep"* or *"That's all"* puts her back to sleep. *"Goodbye"* shuts her down; in tray mode it only puts her to sleep, so use the tray menu's **Quit FRIDAY** to exit.
+
+**Desktop app (Windows):** run `uv run friday_voice --make-exe` once, then double-click `FRIDAY.exe` in the project folder (right-click it to pin it to the taskbar or send it to the desktop). It opens the HUD maximized in its own window, using the Edge WebView2 engine built into Windows, with no console and no browser. The **X** button minimizes the window; FRIDAY keeps running. After 20 seconds minimized the window drops the HUD page to free memory (about 450 MB down to about 250 MB), and reloads it with recent activity when you bring it back. Opening `FRIDAY.exe` again brings up the running window. Quit from the tray icon. The exe remembers where this folder and `uv` are, so rebuild it if you move the project.
 
 **The HUD** shows her state in the core of the arc reactor, with a dot-matrix bloom while she thinks, and node lines tying it to the panels around it. On the left: the Ollama models in memory (GPU share and when they unload), today's schedule with a live countdown, and a voice pulse (exchanges, reply time, mic and speech levels). On the right: CPU history with memory, GPU and battery; the tool roster (which groups are ready, in use, or missing a model); and a live activity log. Under the reactor sits your to-do list with **Done** and **Remind 1h** buttons. The Conversation, Memory and Notes tabs show the full transcript, everything she remembers about you, and your notes. You can type to her from the command bar, press **Stop** to cut her off, and switch between the Cyan, Blue, Ember and Ice palettes. It listens only on `127.0.0.1`, so other devices on your network can't reach it.
 
@@ -181,6 +185,8 @@ Then set `OLLAMA_MODEL=qwen3:4b` (or try `llama3.2:3b`). Reasoning-only models l
     ├── storage.py         # data folder, JSON files, embeddings
     ├── events.py          # event bus that feeds the HUD
     ├── tray.py            # system-tray icon
+    ├── desktop.py         # desktop-app window for the HUD (--app)
+    ├── launcher.py        # builds FRIDAY.exe (--make-exe)
     ├── startup.py         # start at login (Windows / macOS / Linux)
     ├── server.py          # builds the FastMCP server with all tools (uv run friday)
     ├── config.py          # all settings, from .env

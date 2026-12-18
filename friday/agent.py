@@ -10,6 +10,8 @@ Run:
   uv run friday_voice                 hands-free: "Hey FRIDAY, ..."
   uv run friday_voice --text          type instead of talking (she still speaks)
   uv run friday_voice --tray          background mode with a system-tray icon
+  uv run friday_voice --app           the HUD in its own window plus a tray icon (what FRIDAY.exe runs)
+  uv run friday_voice --make-exe      build FRIDAY.exe, a double-click launcher for --app
   uv run friday_voice --install-startup   start FRIDAY (tray mode) when you log in
 """
 
@@ -54,6 +56,7 @@ class Friday:
         self.listening = True          # tray: pause/resume the mic
         self.stopping = threading.Event()
         self.speaker = None
+        self.show_window = None        # set in app mode: brings the HUD window up
         self.brain: FridayBrain | None = None
         self.mic = self.stt = None
         self._spoke_this_turn = False
@@ -371,6 +374,9 @@ def main() -> None:
     parser.add_argument("--model", help=f"Ollama model to use (default: {config.OLLAMA_MODEL})")
     parser.add_argument("--lang", choices=["en", "multi"], help="en = English, multi = English + Hindi/Hinglish")
     parser.add_argument("--tray", action="store_true", help="run in the background with a system-tray icon")
+    parser.add_argument("--app", action="store_true",
+                        help="desktop app: the HUD in its own window (closing it minimizes) plus a tray icon")
+    parser.add_argument("--make-exe", action="store_true", help="build FRIDAY.exe, which starts the desktop app")
     parser.add_argument("--no-hud", action="store_true", help="don't start the HUD dashboard")
     parser.add_argument("--list-mics", action="store_true", help="list audio devices and exit")
     parser.add_argument("--install-startup", action="store_true", help="start FRIDAY automatically when you log in")
@@ -387,6 +393,18 @@ def main() -> None:
         from friday import startup
         print(startup.install() if args.install_startup else startup.uninstall())
         return
+    if args.make_exe:
+        from friday import launcher
+        try:
+            print(launcher.build())
+        except RuntimeError as exc:
+            print(f"! {exc}")
+            sys.exit(1)
+        return
+    if args.app:
+        args.tray = True  # tray icon, log file, "goodbye" = sleep
+        args.no_hud = False
+        config.HUD = True
     if args.list_mics:
         import sounddevice as sd
         print(sd.query_devices())
@@ -407,14 +425,25 @@ def main() -> None:
                         format="%(levelname)s %(name)s: %(message)s")
 
     lock = _single_instance_lock()
+    if lock is None and args.app:
+        from friday import desktop
+        answer = desktop.ask_running_copy_to_show()
+        if answer != "shown":
+            desktop.message_box("FRIDAY is already running in the system tray without its window. "
+                                "Quit it from the tray icon, then open FRIDAY again.")
+        sys.exit(0 if answer == "shown" else 1)
     if lock is None:
         print(f"{YELLOW}!{RESET} FRIDAY is already running (check the system tray). Close it first.")
         sys.exit(1)
 
     code = 0
     try:
-        asyncio.run(Friday(args).run())
-        print(f"{DIM}FRIDAY offline.{RESET}")
+        if args.app:
+            from friday import desktop
+            code = desktop.run(Friday(args))
+        else:
+            asyncio.run(Friday(args).run())
+            print(f"{DIM}FRIDAY offline.{RESET}")
     except KeyboardInterrupt:
         print(f"\n{DIM}FRIDAY offline.{RESET}")
     except RuntimeError as exc:

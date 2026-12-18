@@ -30,7 +30,10 @@ def start_tray(friday) -> None:
     hud_url = f"http://127.0.0.1:{config.HUD_PORT}/"
 
     def open_hud(icon=None, item=None):
-        webbrowser.open(hud_url)
+        if friday.show_window:  # app mode: its own window, not the browser
+            friday.show_window()
+        else:
+            webbrowser.open(hud_url)
 
     def toggle(icon, item):
         friday.listening = not friday.listening
@@ -42,7 +45,7 @@ def start_tray(friday) -> None:
         friday.submit("quit", "")
 
     menu = pystray.Menu(
-        pystray.MenuItem("Open HUD", open_hud, default=True, enabled=config.HUD),
+        pystray.MenuItem("Show FRIDAY" if friday.args.app else "Open HUD", open_hud, default=True, enabled=config.HUD),
         pystray.MenuItem("Listening", toggle, checked=lambda item: friday.listening),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit FRIDAY", quit_),
