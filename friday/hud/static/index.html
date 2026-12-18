@@ -1234,27 +1234,38 @@
     if (!zoomed || zoomBusy) return;
     zoomBusy = true;
     const panel = zoomed, frame = $("zoom-frame");
-    const from = frame.getBoundingClientRect(), to = zoomPh.getBoundingClientRect();
-    const s1 = Math.min(1, to.width / from.width, to.height / from.height);
-    const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
-    const shrink = frame.animate([
-      { transform: "none", opacity: 1 },
-      { opacity: 1, offset: 0.5 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${s1})`, opacity: 0 },
-    ], { duration: 300, easing: ZOOM_EASE, fill: "forwards" });
-    const fade = $("zoom-backdrop").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-in", fill: "forwards" });
-    await Promise.all([shrink.finished, fade.finished]).catch(() => {});
+    const from = frame.getBoundingClientRect();
+    // A still copy of the enlarged panel flies back while the real one is already home underneath it,
+    // so the copy lands exactly on the panel's outline and hands over with a crossfade instead of a pop.
+    const ghost = frame.cloneNode(true);
+    ghost.removeAttribute("id"); ghost.inert = true; ghost.setAttribute("aria-hidden", "true");
+    const live = frame.querySelectorAll("canvas"), copies = ghost.querySelectorAll("canvas");
+    live.forEach((c, i) => { try { copies[i].width = c.width; copies[i].height = c.height; copies[i].getContext("2d").drawImage(c, 0, 0); } catch {} });
+    Object.assign(ghost.style, { position: "fixed", left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`,
+      margin: "0", transformOrigin: "0 0", pointerEvents: "none", zIndex: "26", maxHeight: "none" });
+    $("zoom").appendChild(ghost);
     panel.classList.remove("zoomed");
     zoomPh.replaceWith(panel);
     zoomed = zoomPh = null;
-    $("zoom").classList.remove("on");
-    document.body.classList.remove("zoom-open");
-    shrink.cancel(); fade.cancel();
     zoomLabel(panel, false);
     rerenderForZoom();
-    panel.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });   // settle back in, no pop
-    if (zoomReturn && zoomReturn.isConnected) zoomReturn.focus({ preventScroll: true });
+    if (panel.id === "p-load") drawChart();
+    const to = panel.getBoundingClientRect();
+    const dur = 340;
+    // movement eases out; the handover runs on plain clock time so the copy fades only as the panel fades in
+    const fly = ghost.animate([
+      { transform: "none" },
+      { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})` },
+    ], { duration: dur, easing: ZOOM_EASE, fill: "forwards" });
+    const handover = ghost.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: dur, easing: "linear", fill: "forwards" });
+    const settle = panel.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1, offset: 0.8 }, { opacity: 1 }], { duration: dur, easing: "linear" });
+    const fade = $("zoom-backdrop").animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur * 0.8, easing: "ease-out", fill: "forwards" });
     requestAnimationFrame(drawLinks);
+    await Promise.all([fly.finished, handover.finished, settle.finished, fade.finished]).catch(() => {});
+    ghost.remove(); fade.cancel();
+    $("zoom").classList.remove("on");
+    document.body.classList.remove("zoom-open");
+    if (zoomReturn && zoomReturn.isConnected) zoomReturn.focus({ preventScroll: true });
     zoomBusy = false;
   }
   ZOOMABLE.forEach((id) => {
