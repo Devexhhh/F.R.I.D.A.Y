@@ -55,7 +55,6 @@
   .brand span { font-family: var(--mono); font-size: 10.5px; color: var(--dim); margin-top: 3px; }
   nav { display: flex; align-items: stretch; position: relative; }
   .nav-ink { position: absolute; bottom: -1px; left: 0; width: 0; height: 2px; background: var(--c); box-shadow: 0 0 10px var(--c); pointer-events: none; }
-  .nav-ink::after { content: ""; position: absolute; right: -6px; top: 0; width: 4px; height: 2px; background: var(--c); }
   nav button {
     display: flex; align-items: center; gap: 8px; padding: 0 15px; white-space: nowrap; background: none; border: 0; cursor: pointer;
     font-family: var(--label); font-weight: 600; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim);
@@ -96,9 +95,17 @@
   #view-overview { position: relative; grid-template-columns: minmax(300px, 1fr) minmax(420px, 1.75fr) minmax(300px, 1fr); gap: 26px; }
   .col { display: flex; flex-direction: column; gap: 20px; min-height: 0; position: relative; z-index: 1; }
   #links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
-  #links path { fill: none; stroke: color-mix(in srgb, var(--c) 45%, transparent); stroke-width: 1; }
-  #links rect { fill: var(--c); }
-  #links text { fill: var(--dim); font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; }
+  #links path { fill: none; stroke: color-mix(in srgb, var(--c) 45%, transparent); stroke-width: 1; transition: stroke 0.25s ease, stroke-width 0.25s ease; }
+  #links rect { fill: var(--c); transition: fill 0.25s ease; }
+  #links text { fill: var(--dim); font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; transition: fill 0.25s ease; }
+  #links .flow { stroke: var(--hi); stroke-width: 1.5; stroke-dasharray: 3 14; opacity: 0; transition: opacity 0.25s ease; }
+  #links g.hot path:not(.flow) { stroke: var(--c); stroke-width: 1.5; }
+  #links g.hot { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--c) 70%, transparent)); }
+  #links g.hot rect { fill: var(--hi); }
+  #links g.hot text { fill: var(--c); }
+  #links g.hot .flow { opacity: 0.9; animation: link-flow 0.9s linear infinite; }
+  @keyframes link-flow { to { stroke-dashoffset: -17; } }
+  @media (prefers-reduced-motion: reduce) { #links g.hot .flow { animation: none; } }
 
   /* Panels: chamfered glass (top-right and bottom-left corners cut) */
   .panel {
@@ -219,6 +226,8 @@
   .core-text b { font-family: var(--mono); font-weight: 500; font-size: calc(var(--rs) * 0.058); line-height: 1.15; color: var(--ink); margin: calc(var(--rs) * 0.008) 0 calc(var(--rs) * 0.004); white-space: nowrap; }
   .core-text span { font-family: var(--label); font-weight: 600; font-size: max(7px, calc(var(--rs) * 0.019)); line-height: 1.35; letter-spacing: 0.16em; color: var(--dim); text-transform: uppercase; text-align: center; max-width: 100%; }
   .core-text .prism { display: none; margin: calc(var(--rs) * 0.014) 0 calc(var(--rs) * 0.01); }
+  .core-text .btn { display: inline-flex; align-items: center; gap: 0.5em; white-space: nowrap; line-height: 1; }
+  .core-text .btn .ico { margin: 0; vertical-align: 0; }
   .core-text .btn { pointer-events: auto; visibility: hidden; margin-top: calc(var(--rs) * 0.018); padding: calc(var(--rs) * 0.009) calc(var(--rs) * 0.032); font-size: max(7px, calc(var(--rs) * 0.019)); }
   [data-state="speaking"] .core-text .btn, [data-state="thinking"] .core-text .btn { visibility: visible; }
   [data-state="thinking"] .core-text .prism, [data-state="transcribing"] .core-text .prism, [data-state="booting"] .core-text .prism { display: grid; }
@@ -340,8 +349,8 @@
     font-family: var(--mono); font-size: 10px; letter-spacing: 0.16em; color: var(--dim); }
   .zoom { position: fixed; inset: 0; z-index: 25; display: none; place-items: center; }
   .zoom.on { display: grid; }
-  .zoom-backdrop { position: absolute; inset: 0; background: rgba(2, 5, 8, 0.74); backdrop-filter: blur(3px); }
-  .zoom-frame.focus { position: relative; margin: 0; width: min(1000px, 92vw); max-height: 88vh; display: flex; flex-direction: column; }
+  .zoom-backdrop { position: absolute; inset: 0; background: rgba(2, 5, 8, 0.82); }
+  .zoom-frame.focus { position: relative; margin: 0; transform-origin: 50% 50%; will-change: transform, opacity; width: min(1000px, 92vw); max-height: 88vh; display: flex; flex-direction: column; }
   .zoom-frame > .panel { --z: 1.32; zoom: var(--z); flex: 0 1 auto !important; min-height: 0; max-height: none !important; }
   .zoom-frame > .panel .pb.scroll { flex: 1 1 auto; }
   body.zoom-open { overflow: hidden; }
@@ -943,7 +952,7 @@
   // the dashboard starts hidden behind the boot log, then assembles itself
   const REVEAL = "header, #view-overview .col > *, footer, #links";
   if (MOTION) document.querySelectorAll(REVEAL).forEach((n) => { n.style.opacity = "0"; });
-  let linksIntro = false;
+  let linksIntro = false, hotPanel = null;   // hotPanel: the panel whose line to the core is lit
   function reveal() {
     if (!MOTION) return;
     const clear = (sel) => document.querySelectorAll(sel).forEach((n) => { n.style.opacity = ""; n.style.transform = ""; });
@@ -1098,9 +1107,11 @@
     const at = (deg, r = R) => [cx + r * Math.cos((deg - 90) * Math.PI / 180), cy + r * Math.sin((deg - 90) * Math.PI / 180)];
     const out = [];
     const node = (x, y, s = 5) => out.push(`<rect x="${(x - s / 2).toFixed(1)}" y="${(y - s / 2).toFixed(1)}" width="${s}" height="${s}"/>`);
+    const group = (panelId, inner) => `<g data-for="${panelId}"${hotPanel === panelId ? ' class="hot"' : ""}>${inner}</g>`;
     const link = (panelId, side, label, deg) => {
       const pb = spot(panelId).getBoundingClientRect();
       if (!pb.height) return;
+      const start = out.length;
       const y = pb.top - hb.top + 26;
       const x0 = side === "left" ? pb.right - hb.left : pb.left - hb.left;
       const [nx, ny] = at(deg);
@@ -1110,6 +1121,13 @@
       node(nx, ny);
       const tx = side === "left" ? x0 + 14 : x0 - 14;
       out.push(`<text x="${tx.toFixed(1)}" y="${(y - 7).toFixed(1)}" text-anchor="${side === "left" ? "start" : "end"}">${label}</text>`);
+      wrap(panelId, start);
+    };
+    // gather what one panel drew into its own group, with a signal line that runs toward the core on hover
+    const wrap = (panelId, start) => {
+      const parts = out.splice(start);
+      const flows = parts.filter((p) => p.startsWith("<path")).map((p) => p.replace("<path ", '<path class="flow" '));
+      out.push(group(panelId, parts.join("") + flows.join("")));
     };
     link("p-models", "left", "MODELS", 306);
     link("p-pulse", "left", "PULSE", 248);
@@ -1118,6 +1136,7 @@
     // the list panel hangs off the bottom of the reactor
     const lb = spot("p-list").getBoundingClientRect();
     if (lb.height) {
+      const start = out.length;
       const top = lb.top - hb.top;
       [[0.18, 214], [0.82, 146]].forEach(([f, deg]) => {
         const x = lb.left - hb.left + lb.width * f, [nx, ny] = at(deg);
@@ -1128,11 +1147,12 @@
         node(cx, cy + R + 6, 6);
         out.push(`<path d="M${cx.toFixed(1)},${(cy + R + 9).toFixed(1)} V${top.toFixed(1)}"/>`);
       }
+      wrap("p-list", start);
     }
     svg.innerHTML = out.join("");
     if (linksIntro) {
       linksIntro = false;
-      svg.querySelectorAll("path").forEach((p, i) => {
+      svg.querySelectorAll("path:not(.flow)").forEach((p, i) => {
         const len = p.getTotalLength();
         p.style.strokeDasharray = `${len}`; p.style.strokeDashoffset = `${len}`;
         A(p, { strokeDashoffset: [len, 0] }, { duration: 0.8, ease: EASE, delay: 0.05 * i })
@@ -1141,12 +1161,25 @@
       A(svg.querySelectorAll("rect, text"), { opacity: [0, 1] }, { duration: 0.3, delay: stagger(0.04, { startDelay: 0.5 }) });
     }
   }
+  function setHot(id) {
+    if (hotPanel === id) return;
+    hotPanel = id;
+    $("links").querySelectorAll("g[data-for]").forEach((g) => g.classList.toggle("hot", g.dataset.for === id));
+  }
+  ["p-models", "p-pulse", "p-load", "p-roster", "p-list"].forEach((id) => {
+    const panel = $(id);
+    panel.addEventListener("pointerenter", () => { if (!panel.classList.contains("zoomed")) setHot(id); });
+    panel.addEventListener("pointerleave", () => { if (hotPanel === id) setHot(null); });
+    panel.addEventListener("focusin", () => setHot(id));
+    panel.addEventListener("focusout", (ev) => { if (!panel.contains(ev.relatedTarget) && hotPanel === id) setHot(null); });
+  });
   new ResizeObserver(() => requestAnimationFrame(drawLinks)).observe($("view-overview"));
   new ResizeObserver(([e]) => { if (e.contentRect.width) $("reactor").style.setProperty("--rs", `${e.contentRect.width}px`); }).observe($("reactor"));
   addEventListener("resize", () => requestAnimationFrame(drawLinks));
 
   // --- enlarge a panel -----------------------------------------------------------------------------------
   // The panel element itself moves into the overlay, so every live update keeps landing in it.
+  const ZOOM_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
   const ZOOMABLE = ["p-models", "p-schedule", "p-pulse", "p-load", "p-roster", "p-activity", "p-list"];
   const ZOOM_ICON = '<svg class="i-open" aria-hidden="true"><use href="#i-arrows-out-simple"/></svg>'
                   + '<svg class="i-close" aria-hidden="true"><use href="#i-x"/></svg>';
@@ -1163,11 +1196,15 @@
     if (zoomBusy) return;
     if (zoomed) await closeZoom();
     zoomBusy = true;
+    setHot(null);
     const from = panel.getBoundingClientRect(), cs = getComputedStyle(panel);
     zoomPh = el("div", "zoom-ph", "ENLARGED");
     zoomPh.dataset.for = panel.id;
-    zoomPh.style.flex = cs.flex;
-    if (cs.flexGrow === "0") zoomPh.style.height = `${from.height}px`;
+    // hold the panel's exact spot, so nothing around it moves and closing has a true target
+    zoomPh.style.flex = "none";
+    zoomPh.style.width = `${from.width}px`;
+    zoomPh.style.height = `${from.height}px`;
+    zoomPh.style.alignSelf = cs.alignSelf;
     zoomReturn = document.activeElement;
     panel.replaceWith(zoomPh);
     const frame = $("zoom-frame");
@@ -1181,13 +1218,16 @@
     if (panel.id === "p-load") drawChart();
     panel.querySelector(".zoom-btn").focus({ preventScroll: true });
     const to = frame.getBoundingClientRect();
-    A("#zoom-backdrop", { opacity: [0, 1] }, { duration: 0.25 });
-    await A(frame, {
-      x: [from.left + from.width / 2 - (to.left + to.width / 2), 0],
-      y: [from.top + from.height / 2 - (to.top + to.height / 2), 0],
-      scale: [Math.min(1, from.width / to.width), 1], opacity: [0.35, 1],
-    }, { type: "spring", stiffness: 260, damping: 28 });
-    frame.style.transform = ""; frame.style.opacity = "";
+    // grow out of the panel's own spot: one uniform scale that fits it, no overshoot. Plain Web Animations keep
+    // no state between runs, so every open starts from the right place.
+    const s0 = Math.min(1, from.width / to.width, from.height / to.height);
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    $("zoom-backdrop").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+    await frame.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${s0})`, opacity: 0 },
+      { opacity: 1, offset: 0.45 },
+      { transform: "none", opacity: 1 },
+    ], { duration: 380, easing: ZOOM_EASE }).finished.catch(() => {});
     zoomBusy = false;
   }
   async function closeZoom() {
@@ -1195,19 +1235,24 @@
     zoomBusy = true;
     const panel = zoomed, frame = $("zoom-frame");
     const from = frame.getBoundingClientRect(), to = zoomPh.getBoundingClientRect();
-    await Promise.all([
-      A(frame, { x: [0, to.left + to.width / 2 - (from.left + from.width / 2)], y: [0, to.top + to.height / 2 - (from.top + from.height / 2)],
-                 scale: [1, Math.min(1, to.width / from.width)], opacity: [1, 0.2] }, { duration: 0.26, ease: EASE }),
-      A("#zoom-backdrop", { opacity: [1, 0] }, { duration: 0.26 }),
-    ]);
+    const s1 = Math.min(1, to.width / from.width, to.height / from.height);
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    const shrink = frame.animate([
+      { transform: "none", opacity: 1 },
+      { opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s1})`, opacity: 0 },
+    ], { duration: 300, easing: ZOOM_EASE, fill: "forwards" });
+    const fade = $("zoom-backdrop").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-in", fill: "forwards" });
+    await Promise.all([shrink.finished, fade.finished]).catch(() => {});
     panel.classList.remove("zoomed");
     zoomPh.replaceWith(panel);
     zoomed = zoomPh = null;
     $("zoom").classList.remove("on");
     document.body.classList.remove("zoom-open");
-    frame.style.transform = ""; frame.style.opacity = ""; $("zoom-backdrop").style.opacity = "";
+    shrink.cancel(); fade.cancel();
     zoomLabel(panel, false);
     rerenderForZoom();
+    panel.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });   // settle back in, no pop
     if (zoomReturn && zoomReturn.isConnected) zoomReturn.focus({ preventScroll: true });
     requestAnimationFrame(drawLinks);
     zoomBusy = false;
