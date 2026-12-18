@@ -72,7 +72,7 @@ class Config:
     KOKORO_MODEL: str = _env("KOKORO_MODEL", "kokoro-v1.0.int8.onnx")
     KOKORO_VOICE: str = _env("KOKORO_VOICE", "af_heart")       # English voice
     KOKORO_VOICE_HINDI: str = _env("KOKORO_VOICE_HINDI", "hf_alpha")  # used in multi mode
-    TTS_SPEED: float = _env_float("TTS_SPEED", 1.1)
+    TTS_SPEED: float = _env_float("TTS_SPEED", 1.2)
     TTS_DEVICE: str = _env("TTS_DEVICE", "auto")               # auto | cpu | cuda (Kokoro)
 
     # --- Wake word & interruption ------------------------------------------

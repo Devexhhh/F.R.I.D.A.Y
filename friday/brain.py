@@ -82,6 +82,7 @@ LANGUAGE_RULES = {
 
 _SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
 CLAUSE_SPLIT_CHARS = 110
+FIRST_CLAUSE_CHARS = 30   # "On it, boss," is spoken while the rest of the first sentence is still being rendered
 
 
 class SentenceStream:
@@ -90,24 +91,35 @@ class SentenceStream:
     def __init__(self, emit: Callable[[str], None]):
         self.emit = emit
         self.buffer = ""
+        self.started = False
+
+    def _out(self, text: str) -> None:
+        self.started = True
+        self.emit(text)
 
     def feed(self, text: str) -> None:
         self.buffer += text
         parts = _SENTENCE_END.split(self.buffer)
         for sentence in parts[:-1]:
             if sentence.strip():
-                self.emit(sentence.strip())
+                self._out(sentence.strip())
         self.buffer = parts[-1]
+        # The very first words: voice them at the first comma, so she starts talking while the rest renders.
+        if not self.started and len(self.buffer) > FIRST_CLAUSE_CHARS:
+            cut = self.buffer.find(", ", 12)
+            if cut != -1:
+                self._out(self.buffer[:cut + 1].strip())
+                self.buffer = self.buffer[cut + 2:]
         # A long sentence still being written: voice it up to its last comma so speech starts sooner.
         if len(self.buffer) > CLAUSE_SPLIT_CHARS:
             cut = self.buffer.rfind(", ", 40)
             if cut != -1:
-                self.emit(self.buffer[:cut + 1].strip())
+                self._out(self.buffer[:cut + 1].strip())
                 self.buffer = self.buffer[cut + 2:]
 
     def flush(self) -> None:
         if self.buffer.strip():
-            self.emit(self.buffer.strip())
+            self._out(self.buffer.strip())
         self.buffer = ""
 
 

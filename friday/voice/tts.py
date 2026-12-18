@@ -174,7 +174,15 @@ def tidy(text: str) -> str:
     if _LONE_NUMBER_RE.match(text):
         return ""
     text = _BULLET_RE.sub("", text)
-    return re.sub(r"\s+", " ", _MARKDOWN_RE.sub("", text)).strip(" :")
+    text = re.sub(r"\s+", " ", _MARKDOWN_RE.sub("", text)).strip(" :")
+    # The model sometimes wraps a whole reply in quotes; a quote mark left alone at either end is noise.
+    if text[:1] in '"\u201c' and text.count('"') + text.count("\u201c") + text.count("\u201d") == 1:
+        text = text[1:].lstrip()
+    elif text[-1:] in '"\u201d' and text.count('"') + text.count("\u201c") + text.count("\u201d") == 1:
+        text = text[:-1].rstrip()
+    elif len(text) > 2 and text[0] in '"\u201c' and text[-1] in '"\u201d' and text.count('"') <= 2:
+        text = text[1:-1].strip()
+    return text
 
 
 def clean_for_speech(text: str) -> str:
